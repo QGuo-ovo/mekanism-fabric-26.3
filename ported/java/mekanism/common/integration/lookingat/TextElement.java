@@ -11,7 +11,8 @@ import net.minecraft.resources.Identifier;
 public record TextElement(Component text) implements ILookingAtElement {
 
     private static final Identifier NAME = Mekanism.rl(SerializationConstants.TEXT);
-    public static final StreamCodec<RegistryFriendlyByteBuf, TextElement> STREAM_CODEC = ComponentSerialization.TRUSTED_STREAM_CODEC.map(TextElement::new, TextElement::text);
+    //Untrusted codec: applies the vanilla NBT size/depth limits when decoding text received over the network
+    public static final StreamCodec<RegistryFriendlyByteBuf, TextElement> STREAM_CODEC = ComponentSerialization.STREAM_CODEC.map(TextElement::new, TextElement::text);
 
     @Override
     public Identifier getID() {

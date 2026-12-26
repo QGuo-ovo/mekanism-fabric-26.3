@@ -19,14 +19,27 @@ import net.minecraft.world.level.Level;
 public final class CapabilityInvalidation {
 
     private static final Map<Level, Map<Long, List<WeakReference<BlockCapabilityCache<?, ?>>>>> CACHES = new WeakHashMap<>();
+    /** Every this many tracked caches, sweep all levels for cleared weak references so dead entries cannot accumulate. */
+    private static final int SWEEP_INTERVAL = 64;
+    private static int tracksSinceSweep;
 
     private CapabilityInvalidation() {
     }
 
     static synchronized void track(BlockCapabilityCache<?, ?> cache) {
-        CACHES.computeIfAbsent(cache.level(), key -> new HashMap<>())
-              .computeIfAbsent(cache.pos().asLong(), key -> new ArrayList<>())
-              .add(new WeakReference<>(cache));
+        Map<Long, List<WeakReference<BlockCapabilityCache<?, ?>>>> byPos = CACHES.computeIfAbsent(cache.level(), key -> new HashMap<>());
+        List<WeakReference<BlockCapabilityCache<?, ?>>> refs = byPos.computeIfAbsent(cache.pos().asLong(), key -> new ArrayList<>(2));
+        refs.removeIf(ref -> ref.get() == null);
+        refs.add(new WeakReference<>(cache));
+        if (++tracksSinceSweep >= SWEEP_INTERVAL) {
+            tracksSinceSweep = 0;
+            for (Map<Long, List<WeakReference<BlockCapabilityCache<?, ?>>>> levelCaches : CACHES.values()) {
+                levelCaches.values().removeIf(list -> {
+                    list.removeIf(ref -> ref.get() == null);
+                    return list.isEmpty();
+                });
+            }
+        }
     }
 
     /** Diagnostics only: how many live caches are currently tracked at the position. */

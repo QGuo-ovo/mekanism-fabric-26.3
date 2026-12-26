@@ -81,11 +81,13 @@ public class SpecialComputerMethodWrapper {
 
     public static class ComputerHeatCapacitorWrapper extends SpecialComputerMethodWrapper {
 
+        @WrappingComputerMethodIndex(0)
         @WrappingComputerMethodHelp("Get the temperature of the %s in Kelvin.")
         public static double getTemperature(IHeatCapacitor capacitor) {
             return capacitor.getTemperature();
         }
 
+        @WrappingComputerMethodIndex(1)
         @WrappingComputerMethodHelp("Get the heat capacity of the %s in Joules per Kelvin. This number can be thought of as the specific heat of the handler (specific heat x mass of the handler).")
         public static double getHeatCapacity(IHeatCapacitor capacitor) {
             return capacitor.getHeatCapacity();

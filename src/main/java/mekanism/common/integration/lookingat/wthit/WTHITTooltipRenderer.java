@@ -2,7 +2,6 @@ package mekanism.common.integration.lookingat.wthit;
 
 import mcp.mobius.waila.api.IBlockAccessor;
 import mcp.mobius.waila.api.IBlockComponentProvider;
-import mcp.mobius.waila.api.IDataReader;
 import mcp.mobius.waila.api.IEntityAccessor;
 import mcp.mobius.waila.api.IEntityComponentProvider;
 import mcp.mobius.waila.api.IPluginConfig;
@@ -26,7 +25,15 @@ public class WTHITTooltipRenderer implements IBlockComponentProvider, IEntityCom
 
     @Override
     public void appendBody(ITooltip tooltip, IEntityAccessor accessor, IPluginConfig config) {
-        append(tooltip, accessor.getData(), config);
+        WTHITLookingAtHelper helper = accessor.getData().get(WTHITLookingAtHelper.TYPE);
+        if (helper == null) {
+            //Server may not have WTHIT installed; fall back to our own network sync for entities (the Robit's energy bar)
+            List<ILookingAtElement> elements = LookingAtClientSync.getOrRequestEntity(accessor.getEntity());
+            if (elements != null) {
+                helper = new WTHITLookingAtHelper(elements);
+            }
+        }
+        renderHelper(tooltip, helper, config);
     }
 
     @Override
@@ -40,10 +47,6 @@ public class WTHITTooltipRenderer implements IBlockComponentProvider, IEntityCom
             }
         }
         renderHelper(tooltip, helper, config);
-    }
-
-    private void append(ITooltip tooltip, IDataReader dataReader, IPluginConfig config) {
-        renderHelper(tooltip, dataReader.get(WTHITLookingAtHelper.TYPE), config);
     }
 
     private void renderHelper(ITooltip tooltip, @Nullable WTHITLookingAtHelper helper, IPluginConfig config) {

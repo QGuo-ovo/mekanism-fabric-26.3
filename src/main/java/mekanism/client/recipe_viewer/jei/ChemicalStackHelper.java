@@ -3,7 +3,9 @@ package mekanism.client.recipe_viewer.jei;
 import com.google.common.base.MoreObjects;
 import com.google.common.base.MoreObjects.ToStringHelper;
 import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Stream;
 import mekanism.api.MekanismAPITags;
@@ -61,9 +63,9 @@ public class ChemicalStackHelper implements IIngredientHelper<ChemicalStack> {
 
     @Override
     public Object getUid(ChemicalStack ingredient, UidContext context) {
-        //Note: We just return the registry holder itself as we have no component data, and we can't return the element as if the impl is a record
-        // and the record components are the same it would end up being seen as "equal"
-        return ingredient.typeHolder();
+        //Use the registry identifier rather than the Holder instance: DeferredHolder and Registry Holder.Reference
+        // for the same chemical are not equal, and there is no component data to include in the UID
+        return getIdentifier(ingredient);
     }
 
     @Override
@@ -117,8 +119,7 @@ public class ChemicalStackHelper implements IIngredientHelper<ChemicalStack> {
         if (ingredient.isEmpty() || amount <= 0) {
             return ChemicalStack.EMPTY;
         }
-        int intAmount = Math.toIntExact(amount);
-        return ingredient.copyWithAmount(intAmount);
+        return ingredient.copyWithAmount((int) Math.clamp(amount, 0, Integer.MAX_VALUE));
     }
 
     @Override
@@ -141,20 +142,20 @@ public class ChemicalStackHelper implements IIngredientHelper<ChemicalStack> {
         if (stacks.size() < 2) {
             return Optional.empty();
         }
-        List<Holder<Chemical>> values = stacks.stream()
-              .map(ChemicalStack::typeHolder)
-              .distinct()
-              .toList();
+        Map<Identifier, Holder<Chemical>> values = new LinkedHashMap<>();
+        for (ChemicalStack stack : stacks) {
+            values.putIfAbsent(getIdentifier(stack), stack.typeHolder());
+        }
         int expected = values.size();
         if (expected != stacks.size()) {
             //One of the chemicals is there more than once, definitely not a tag
             return Optional.empty();
         }
-        for (TagKey<Chemical> tagKey : values.getFirst().tags().toList()) {
+        for (TagKey<Chemical> tagKey : values.values().iterator().next().tags().toList()) {
             Optional<Named<Chemical>> optionalTag = chemicalLookup.get(tagKey);
             if (optionalTag.isPresent()) {
                 Named<Chemical> tag = optionalTag.get();
-                if (tag.size() == expected && values.stream().allMatch(tag::contains)) {
+                if (tag.size() == expected && values.values().stream().allMatch(tag::contains)) {
                     return Optional.of(tagKey);
                 }
             }

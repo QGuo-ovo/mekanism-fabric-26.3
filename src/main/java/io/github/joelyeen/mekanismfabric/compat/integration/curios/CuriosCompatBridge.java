@@ -13,10 +13,27 @@ import org.jspecify.annotations.Nullable;
  */
 public final class CuriosCompatBridge {
 
-    private static final boolean TRINKETS_LOADED = FabricLoader.getInstance().isModLoaded("trinkets_updated")
-          || FabricLoader.getInstance().isModLoaded("trinkets");
+    private static final boolean TRINKETS_LOADED = isTrinketsApiAvailable();
 
     private CuriosCompatBridge() {
+    }
+
+    /**
+     * A mod id alone is not enough: another mod could occupy the legacy {@code trinkets} id without shipping the
+     * pb4 Trinkets API, in which case calling into {@link TrinketsCuriosImpl} would fail with
+     * {@code NoClassDefFoundError}. Load (without initializing) the API class to make sure it is really there.
+     */
+    private static boolean isTrinketsApiAvailable() {
+        FabricLoader loader = FabricLoader.getInstance();
+        if (!loader.isModLoaded("trinkets_updated") && !loader.isModLoaded("trinkets")) {
+            return false;
+        }
+        try {
+            Class.forName("eu.pb4.trinkets.api.TrinketsApi", false, CuriosCompatBridge.class.getClassLoader());
+            return true;
+        } catch (ClassNotFoundException | LinkageError e) {
+            return false;
+        }
     }
 
     public static boolean isTrinketsLoaded() {

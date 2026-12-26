@@ -15,7 +15,6 @@ import net.minecraft.client.renderer.Rect2i;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.material.Fluid;
 import io.github.joelyeen.mekanismfabric.compat.fluids.FluidStack;
-import io.github.joelyeen.mekanismfabric.compat.fluids.FluidType;
 import org.jspecify.annotations.Nullable;
 
 public class EmiGhostIngredientHandler implements EmiDragDropHandler<Screen> {
@@ -51,7 +50,9 @@ public class EmiGhostIngredientHandler implements EmiDragDropHandler<Screen> {
             if (emiStack.getKey() instanceof Item) {
                 raw = emiStack.getItemStack();
             } else if (emiStack.getKey() instanceof Fluid fluid) {
-                raw = new FluidStack(fluid.builtInRegistryHolder(), FluidType.BUCKET_VOLUME, emiStack.getComponentChanges());
+                //Upstream uses a full bucket; convert EMI droplets to mB and keep at least 1 mB for partial stacks
+                int mb = Math.max(1, EmiFluidConversion.toMillibuckets(emiStack.getAmount()));
+                raw = new FluidStack(fluid.builtInRegistryHolder(), mb, emiStack.getComponentChanges());
             } else if (emiStack instanceof ChemicalEmiStack chemicalEmiStack) {
                 raw = chemicalEmiStack.getStack();
             }

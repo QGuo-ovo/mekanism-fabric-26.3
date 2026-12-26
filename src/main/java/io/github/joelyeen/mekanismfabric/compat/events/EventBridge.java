@@ -37,10 +37,15 @@ public final class EventBridge {
               NeoForge.EVENT_BUS.post(new ChunkEvent.Unload(level, chunk)));
         ServerLifecycleEvents.SERVER_STARTED.register(server -> NeoForge.EVENT_BUS.post(new ServerStartedEvent(server)));
         ServerLifecycleEvents.SERVER_STOPPING.register(server -> NeoForge.EVENT_BUS.post(new ServerStoppingEvent(server)));
-        ServerLifecycleEvents.SERVER_STOPPED.register(server -> NeoForge.EVENT_BUS.post(new ServerStoppedEvent(server)));
+        ServerLifecycleEvents.SERVER_STOPPED.register(server -> {
+            io.github.joelyeen.mekanismfabric.compat.network.RecipeSync.invalidateCache();
+            NeoForge.EVENT_BUS.post(new ServerStoppedEvent(server));
+        });
         //Like NeoForge: after a successful data pack reload the sync event is posted for all players (player == null)
         ServerLifecycleEvents.END_DATA_PACK_RELOAD.register((server, resourceManager, success) -> {
             if (success) {
+                //Recipes may have changed: drop the cached encoded chunks before asking the listeners what to sync
+                io.github.joelyeen.mekanismfabric.compat.network.RecipeSync.invalidateCache();
                 OnDatapackSyncEvent syncEvent = new OnDatapackSyncEvent(server.getPlayerList(), null);
                 NeoForge.EVENT_BUS.post(syncEvent);
                 io.github.joelyeen.mekanismfabric.compat.network.RecipeSync.sync(syncEvent);

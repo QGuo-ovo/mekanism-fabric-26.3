@@ -1,6 +1,5 @@
 package mekanism.client.recipe_viewer.emi.widget;
 
-import com.google.common.primitives.Ints;
 import dev.emi.emi.api.stack.EmiIngredient;
 import dev.emi.emi.api.stack.EmiStack;
 import dev.emi.emi.api.widget.Bounds;
@@ -14,6 +13,7 @@ import mekanism.client.gui.element.GuiElement;
 import mekanism.client.gui.element.gauge.GuiGauge;
 import mekanism.client.recipe_viewer.RecipeViewerUtils;
 import mekanism.client.recipe_viewer.emi.ChemicalEmiStack;
+import mekanism.client.recipe_viewer.emi.EmiFluidConversion;
 import mekanism.client.render.MekanismRenderer;
 import mekanism.client.render.MekanismRenderer.FluidTextureType;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -58,7 +58,7 @@ public class MekanismTankEmiWidget extends SlotWidget {
                 color = MekanismRenderer.color(chemicalStack);
                 sprite = MekanismRenderer.getChemicalTexture(chemicalStack);
             } else if (stack.getKey() instanceof Fluid fluid) {
-                FluidStack fluidStack = new FluidStack(fluid.builtInRegistryHolder(), Ints.saturatedCast(ingredient.getAmount()), stack.getComponentChanges());
+                FluidStack fluidStack = new FluidStack(fluid.builtInRegistryHolder(), EmiFluidConversion.toMillibuckets(ingredient.getAmount()), stack.getComponentChanges());
                 color = MekanismRenderer.getColorARGB(fluidStack);
                 sprite = MekanismRenderer.getFluidTexture(fluidStack, FluidTextureType.STILL);
             } else {

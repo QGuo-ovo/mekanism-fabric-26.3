@@ -20,17 +20,10 @@ public final class ServerEventBridge {
         // holder was only ever set by the client receiving tags: ChemicalStack.EMPTY.typeHolder() threw on a server before that (and on dedicated servers always)
         ServerLifecycleEvents.SERVER_STARTING.register(ServerEventBridge::updateEmptyChemical);
         ServerLifecycleEvents.END_DATA_PACK_RELOAD.register((server, resourceManager, success) -> updateEmptyChemical(server));
-        //NeoForge: player != null when a player joins; player == null once per data pack reload. Fabric also syncs every player after a reload (joined=false), which is skipped here.
-        ServerLifecycleEvents.SYNC_DATA_PACK_CONTENTS.register((player, joined) -> {
-            if (joined && player.level().getServer() != null) {
-                NeoForge.EVENT_BUS.post(new OnDatapackSyncEvent(player.level().getServer().getPlayerList(), player));
-            }
-        });
-        ServerLifecycleEvents.END_DATA_PACK_RELOAD.register((server, resourceManager, success) -> {
-            if (success) {
-                NeoForge.EVENT_BUS.post(new OnDatapackSyncEvent(server.getPlayerList(), null));
-            }
-        });
+        //OnDatapackSyncEvent is posted exactly once per trigger by EventBridge (per joining player, and once for all players
+        //on a successful data pack reload). Fabric's SYNC_DATA_PACK_CONTENTS callback and a second END_DATA_PACK_RELOAD hook
+        //used to post a duplicate event, running every listener (Mekanism's recipe type requests, IncompleteRecipeScanner)
+        //twice; those duplicate posts were removed here. EventBridge also invokes RecipeSync.sync for its event.
     }
 
     private static void updateEmptyChemical(net.minecraft.server.MinecraftServer server) {

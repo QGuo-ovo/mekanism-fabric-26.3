@@ -17,6 +17,7 @@ import net.minecraft.util.CommonColors;
 import org.jspecify.annotations.Nullable;
 import snownee.jade.api.Accessor;
 import snownee.jade.api.BlockAccessor;
+import snownee.jade.api.EntityAccessor;
 import snownee.jade.api.IComponentProvider;
 import snownee.jade.api.ITooltip;
 import snownee.jade.api.config.IPluginConfig;
@@ -46,9 +47,14 @@ public class JadeTooltipRenderer<ACCESSOR extends Accessor<?>> implements ICompo
                 elements = optionalElements.get();
             }
         }
-        if (elements == null && accessor instanceof BlockAccessor blockAccessor) {
-            // Fallback through Mekanism's own payload so FE/fluid/chemical show even when the server does not have Jade installed
-            elements = io.github.joelyeen.mekanismfabric.compat.network.LookingAtClientSync.getOrRequest(blockAccessor.getPosition());
+        if (elements == null) {
+            if (accessor instanceof BlockAccessor blockAccessor) {
+                // Fallback through Mekanism's own payload so FE/fluid/chemical show even when the server does not have Jade installed
+                elements = io.github.joelyeen.mekanismfabric.compat.network.LookingAtClientSync.getOrRequest(blockAccessor.getPosition());
+            } else if (accessor instanceof EntityAccessor entityAccessor) {
+                // Same fallback for entities (the Robit's energy bar)
+                elements = io.github.joelyeen.mekanismfabric.compat.network.LookingAtClientSync.getOrRequestEntity(entityAccessor.getEntity());
+            }
         }
         if (elements != null) {
             appendElements(tooltip, config, elements);

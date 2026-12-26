@@ -3,7 +3,9 @@ package mekanism.client.recipe_viewer.jei;
 import com.google.common.base.MoreObjects;
 import com.google.common.base.MoreObjects.ToStringHelper;
 import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Stream;
 import mekanism.client.render.MekanismRenderer;
@@ -51,12 +53,12 @@ public class FluidStackHelper implements IIngredientHelper<FluidStack> {
 
     @Override
     public Object getUid(FluidStack ingredient, UidContext context) {
-        return List.of(ingredient.typeHolder(), ingredient.getComponentsPatch());
+        return List.of(getIdentifier(ingredient), ingredient.getComponentsPatch());
     }
 
     @Override
     public Object getGroupingUid(FluidStack ingredient) {
-        return ingredient.typeHolder();
+        return getIdentifier(ingredient);
     }
 
     @Override
@@ -109,7 +111,7 @@ public class FluidStackHelper implements IIngredientHelper<FluidStack> {
         if (ingredient.isEmpty() || amount <= 0) {
             return FluidStack.EMPTY;
         }
-        return ingredient.copyWithAmount(Math.toIntExact(amount));
+        return ingredient.copyWithAmount((int) Math.clamp(amount, 0, Integer.MAX_VALUE));
     }
 
     @Override
@@ -132,19 +134,19 @@ public class FluidStackHelper implements IIngredientHelper<FluidStack> {
         if (stacks.size() < 2) {
             return Optional.empty();
         }
-        List<Holder<Fluid>> values = stacks.stream()
-              .map(FluidStack::typeHolder)
-              .distinct()
-              .toList();
+        Map<Identifier, Holder<Fluid>> values = new LinkedHashMap<>();
+        for (FluidStack stack : stacks) {
+            values.putIfAbsent(getIdentifier(stack), stack.typeHolder());
+        }
         int expected = values.size();
         if (expected != stacks.size()) {
             return Optional.empty();
         }
-        for (TagKey<Fluid> tagKey : values.getFirst().tags().toList()) {
+        for (TagKey<Fluid> tagKey : values.values().iterator().next().tags().toList()) {
             Optional<Named<Fluid>> optionalTag = fluidLookup.get(tagKey);
             if (optionalTag.isPresent()) {
                 Named<Fluid> tag = optionalTag.get();
-                if (tag.size() == expected && values.stream().allMatch(tag::contains)) {
+                if (tag.size() == expected && values.values().stream().allMatch(tag::contains)) {
                     return Optional.of(tagKey);
                 }
             }

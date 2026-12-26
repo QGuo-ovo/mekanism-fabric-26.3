@@ -30,7 +30,7 @@ public class CCApiObject extends CCMethodCaller implements IDynamicLuaObject, IL
         private final Class<?> source;
         private final String[] apiNames;
         @Nullable
-        private CCApiObject instance;
+        private volatile CCApiObject instance;
 
         Factory(Class<?> source, String[] apiNames) {
             this.source = source;
@@ -40,11 +40,18 @@ public class CCApiObject extends CCMethodCaller implements IDynamicLuaObject, IL
         @Nullable
         @Override
         public ILuaAPI create(IComputerSystem computer) {
-            if (instance == null) {
-                instance = new CCApiObject(apiNames);
-                FactoryRegistry.bindTo(instance, null, source);
+            CCApiObject result = instance;
+            if (result == null) {
+                synchronized (this) {
+                    result = instance;
+                    if (result == null) {
+                        result = new CCApiObject(apiNames);
+                        FactoryRegistry.bindTo(result, null, source);
+                        instance = result;
+                    }
+                }
             }
-            return instance;
+            return result;
         }
     }
 }

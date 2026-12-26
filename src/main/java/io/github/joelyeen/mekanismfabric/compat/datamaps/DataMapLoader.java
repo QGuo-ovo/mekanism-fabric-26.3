@@ -47,6 +47,11 @@ public final class DataMapLoader {
 
     private static final Logger LOGGER = LogUtils.getLogger();
     private static boolean initialized;
+    /**
+     * Cached UTF-8 JSON encoding of all network-synced data map values. Invalidated whenever the data maps are (re)loaded
+     * or an update event was posted, so the N players joining after a load only share one encoding. Server thread only.
+     */
+    private static volatile @Nullable byte[] encodedCache;
 
     private DataMapLoader() {
     }
@@ -80,6 +85,8 @@ public final class DataMapLoader {
         } catch (RuntimeException e) {
             LOGGER.error("Failed to process updated data maps", e);
         }
+        //Listeners of the update event may have modified the store, so drop any encoding made before/in between
+        encodedCache = null;
         if (sync) {
             for (ServerPlayer player : server.getPlayerList().getPlayers()) {
                 send(player, server);
@@ -90,6 +97,7 @@ public final class DataMapLoader {
     //----------------------------------------------------------------------------------------------------------------------------------- loading
 
     private static void loadAll(RegistryAccess access, ResourceManager resourceManager) {
+        encodedCache = null;
         DataMapStore.clear();
         RegistryOps<JsonElement> ops = access.createSerializationContext(JsonOps.INSTANCE);
         FileToIdConverter converter = FileToIdConverter.json("data_maps");
@@ -245,8 +253,17 @@ public final class DataMapLoader {
 
     private static void send(ServerPlayer player, MinecraftServer server) {
         //The client of an integrated server shares DataMapStore with it and ignores this (see handleClient)
+        if (!ServerPlayNetworking.canSend(player, DataMapSyncPayload.TYPE)) {
+            return;
+        }
         try {
-            ServerPlayNetworking.send(player, new DataMapSyncPayload(encode(server.registryAccess()).getBytes(StandardCharsets.UTF_8)));
+            byte[] data = encodedCache;
+            if (data == null) {
+                data = encode(server.registryAccess()).getBytes(StandardCharsets.UTF_8);
+                encodedCache = data;
+            }
+            //The cached array is shared between players but only ever read by the payload encoder
+            ServerPlayNetworking.send(player, new DataMapSyncPayload(data));
         } catch (RuntimeException e) {
             LOGGER.error("Failed to sync data maps to {}", player.getName().getString(), e);
         }

@@ -15,7 +15,7 @@ import org.spongepowered.asm.mixin.injection.Redirect;
 @Mixin(ClientPacketListener.class)
 public abstract class ClientBlockEntityDataMixin {
 
-    @Redirect(method = "lambda$handleBlockEntityData$0", require = 0,
+    @Redirect(method = "lambda$handleBlockEntityData$0", require = 1,
           at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/block/entity/BlockEntity;loadWithComponents(Lnet/minecraft/world/level/storage/ValueInput;)V"))
     private void mekanism$onDataPacket(BlockEntity blockEntity, ValueInput input) {
         ((IBlockEntityExtension) blockEntity).onDataPacket(null, input);

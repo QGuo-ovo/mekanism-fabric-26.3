@@ -17,10 +17,12 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.zip.GZIPInputStream;
 import java.util.zip.GZIPOutputStream;
@@ -35,8 +37,8 @@ import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.Identifier;
-import net.minecraft.resources.RegistryOps;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.RegistryOps;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.crafting.Recipe;
@@ -57,31 +59,72 @@ import org.slf4j.LoggerFactory;
  * {@code RecipeHolder.STREAM_CODEC}, because the latter dispatches on numeric recipe serializer registry ids which are not
  * synchronized between server and client. JSON keys are serializer names, so it works even if the two sides register mods in a
  * different order.
+ * <p>
+ * The encoded (gzipped) chunks are cached on the server per requested recipe type set until {@link #invalidateCache()} is
+ * called (successful data pack reload / server stop), so players joining after the first one do not re-encode the whole map.
+ * Chunk sizes are capped after compression (recipes are moved into an additional chunk when a chunk grows too large),
+ * decompression on the client is capped, and the client session state is bounded and timed out so a broken peer cannot grow
+ * memory without limit.
  */
 public final class RecipeSync {
 
     private static final Logger LOGGER = LoggerFactory.getLogger("Mekanism/RecipeSync");
     private static final Gson GSON = new Gson();
     /** Maximum amount of recipes per chunk. Chunks are gzip compressed before being sent. */
-    private static final int MAX_CHUNK = 128;
+    private static final int MAX_CHUNK = 256;
+    /** Target maximum size of a chunk after gzip compression; chunks are split further when they exceed it. */
+    private static final int MAX_CHUNK_BYTES = 256 * 1024;
+    /** Absolute maximum size of a single compressed chunk (a single recipe larger than this is skipped). */
+    private static final int MAX_CHUNK_BYTES_LIMIT = 1024 * 1024;
+    /** Maximum wire size accepted for one chunk payload (payload type is registered as a large payload with this limit). */
+    private static final int MAX_PAYLOAD_BYTES = MAX_CHUNK_BYTES_LIMIT + 64 * 1024;
+    /** Maximum decompressed size of one chunk on the client (zip bomb protection). */
+    private static final int MAX_DECOMPRESSED_BYTES = 4 * 1024 * 1024;
+    /** Maximum number of chunks in one sync session (also bounds the client chunk map). */
+    private static final int MAX_TOTAL_CHUNKS = 1024;
+    /** A partially received client session is dropped after this long without completion. */
+    private static final long CLIENT_SESSION_TIMEOUT_NANOS = TimeUnit.SECONDS.toNanos(60);
+    /** Maximum number of cached recipe type sets on the server. */
+    private static final int MAX_CACHED_TYPE_SETS = 8;
     private static final AtomicInteger SESSION = new AtomicInteger();
 
-    //Client side state of the sync that is currently being received
+    /** Server thread only: encoded (compressed) chunks per requested recipe type set. */
+    private static final Map<Set<RecipeType<?>>, List<byte[]>> CHUNK_CACHE = new LinkedHashMap<>(4, 0.75f, true) {
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<Set<RecipeType<?>>, List<byte[]>> eldest) {
+            return size() > MAX_CACHED_TYPE_SETS;
+        }
+    };
+
+    //Client side state of the sync that is currently being received (client main thread only)
     private static int clientSession = -1;
     private static int clientTotal;
-    private static final Map<Integer, List<RecipeHolder<?>>> CLIENT_CHUNKS = new HashMap<>();
+    private static long clientSessionStartedNanos;
+    private static final Map<Integer, List<RecipeHolder<?>>> CLIENT_CHUNKS = new LinkedHashMap<>();
+    /** Installed by the client-only notifier; kept as a common callback so this class never references client-only classes. */
+    private static Consumer<RecipeMap> clientRecipesNotifier;
 
     private RecipeSync() {
     }
 
+    /** Registers the client-side recipe refresh callback. Must only be called from client-side code. */
+    public static void setClientRecipesNotifier(Consumer<RecipeMap> notifier) {
+        clientRecipesNotifier = notifier;
+    }
+
     /** Registers the payload type. Call once from the common entrypoint. */
     public static void init() {
-        PayloadTypeRegistry.clientboundPlay().register(RecipeSyncPayload.TYPE, RecipeSyncPayload.CODEC);
+        PayloadTypeRegistry.clientboundPlay().registerLarge(RecipeSyncPayload.TYPE, RecipeSyncPayload.CODEC, MAX_PAYLOAD_BYTES);
+    }
+
+    /** Drops the cached encoded chunks; call when recipes change (successful data pack reload) or the server stops. */
+    public static void invalidateCache() {
+        CHUNK_CACHE.clear();
     }
 
     /** Sends the recipes requested by the listeners of the given event to the relevant players. */
     public static void sync(OnDatapackSyncEvent event) {
-        Set<RecipeType<?>> types = event.getRequestedRecipeTypes();
+        Set<RecipeType<?>> types = Set.copyOf(event.getRequestedRecipeTypes());
         if (types.isEmpty()) {
             return;
         }
@@ -90,39 +133,104 @@ public final class RecipeSync {
         if (players.isEmpty()) {
             return;
         }
+        List<byte[]> chunks = CHUNK_CACHE.get(types);
+        boolean cached = chunks != null;
+        if (!cached) {
+            chunks = encodeAll(server, types);
+            if (chunks.isEmpty()) {
+                //Encoding failed or would need too many chunks; nothing has been sent so no client state needs cleaning up
+                return;
+            }
+            CHUNK_CACHE.put(types, chunks);
+        }
+        int total = chunks.size();
+        int session = SESSION.incrementAndGet();
+        try {
+            for (int index = 0; index < total; index++) {
+                RecipeSyncPayload payload = new RecipeSyncPayload(session, index, total, chunks.get(index));
+                for (ServerPlayer player : players) {
+                    if (!ServerPlayNetworking.canSend(player, RecipeSyncPayload.TYPE)) {
+                        continue;
+                    }
+                    try {
+                        ServerPlayNetworking.send(player, payload);
+                    } catch (RuntimeException e) {
+                        LOGGER.error("Failed to send recipes to {}", player.getName().getString(), e);
+                    }
+                }
+            }
+        } catch (RuntimeException e) {
+            //Tell clients to drop the partially received session
+            LOGGER.error("Failed to send recipe sync session {}, cancelling it on the clients", session, e);
+            RecipeSyncPayload cancel = new RecipeSyncPayload(session, 0, -1, EMPTY_DATA);
+            for (ServerPlayer player : players) {
+                try {
+                    if (ServerPlayNetworking.canSend(player, RecipeSyncPayload.TYPE)) {
+                        ServerPlayNetworking.send(player, cancel);
+                    }
+                } catch (RuntimeException ignored) {
+                    //Connection closing
+                }
+            }
+            return;
+        }
+        LOGGER.info("Synced {} recipe chunk(s) to {} player(s) ({})", total, players.size(), cached ? "cached" : "encoded");
+    }
+
+    private static final byte[] EMPTY_DATA = new byte[0];
+
+    /** Encodes all recipes of the requested types into size-capped compressed chunks. Returns an empty list on failure. */
+    private static List<byte[]> encodeAll(MinecraftServer server, Set<RecipeType<?>> types) {
         List<RecipeHolder<?>> recipes = new ArrayList<>();
         for (RecipeHolder<?> holder : server.getRecipeManager().getRecipes()) {
             if (types.contains(holder.value().getType())) {
                 recipes.add(holder);
             }
         }
-        int total = Math.max(1, (recipes.size() + MAX_CHUNK - 1) / MAX_CHUNK);
-        int session = SESSION.incrementAndGet();
-        int sentRecipes = 0;
-        for (int index = 0; index < total; index++) {
-            List<RecipeHolder<?>> chunk;
-            if (recipes.isEmpty()) {
-                chunk = List.of();
-            } else {
-                chunk = recipes.subList(index * MAX_CHUNK, Math.min(recipes.size(), (index + 1) * MAX_CHUNK));
-            }
-            RecipeSyncPayload payload;
-            try {
-                payload = new RecipeSyncPayload(session, index, total, encodeChunk(server.registryAccess(), chunk));
-            } catch (RuntimeException e) {
-                LOGGER.error("Failed to encode recipe sync chunk {}/{}", index, total, e);
-                return;
-            }
-            sentRecipes += chunk.size();
-            for (ServerPlayer player : players) {
-                try {
-                    ServerPlayNetworking.send(player, payload);
-                } catch (RuntimeException e) {
-                    LOGGER.error("Failed to send recipes to {}", player.getName().getString(), e);
-                }
-            }
+        RegistryAccess registries = server.registryAccess();
+        List<byte[]> chunks = new ArrayList<>();
+        int size = recipes.size();
+        if (size == 0) {
+            chunks.add(encodeChunk(registries, List.of()));
+            return chunks;
         }
-        LOGGER.info("Synced {} recipes ({} packets) to {} player(s)", sentRecipes, total, players.size());
+        int index = 0;
+        while (index < size) {
+            if (chunks.size() >= MAX_TOTAL_CHUNKS) {
+                LOGGER.error("Recipe sync for {} recipe type(s) needs more than {} chunks ({} recipes), not syncing", types.size(), MAX_TOTAL_CHUNKS, size);
+                return List.of();
+            }
+            int count = Math.min(MAX_CHUNK, size - index);
+            byte[] data;
+            while (true) {
+                byte[] encoded;
+                try {
+                    encoded = encodeChunk(registries, recipes.subList(index, index + count));
+                } catch (RuntimeException e) {
+                    LOGGER.error("Failed to encode recipe sync chunk at recipe index {} ({} recipes)", index, count, e);
+                    return List.of();
+                }
+                if (encoded.length <= MAX_CHUNK_BYTES) {
+                    data = encoded;
+                    break;
+                }
+                if (count <= 1) {
+                    if (encoded.length <= MAX_CHUNK_BYTES_LIMIT) {
+                        data = encoded;
+                    } else {
+                        LOGGER.error("Skipping recipe {} in the sync because its compressed form is {} bytes (limit {})",
+                              recipes.get(index).id().identifier(), encoded.length, MAX_CHUNK_BYTES_LIMIT);
+                        data = encodeChunk(registries, List.of());
+                    }
+                    break;
+                }
+                //Too large: shrink the chunk and try again
+                count = Math.max(1, count / 2);
+            }
+            chunks.add(data);
+            index += count;
+        }
+        return chunks;
     }
 
     private static byte[] encodeChunk(RegistryAccess registries, List<RecipeHolder<?>> chunk) {
@@ -165,15 +273,42 @@ public final class RecipeSync {
             return;
         }
         try {
-            if (payload.session() != clientSession) {
-                clientSession = payload.session();
-                clientTotal = payload.total();
-                CLIENT_CHUNKS.clear();
+            long now = System.nanoTime();
+            if (clientSession != -1 && now - clientSessionStartedNanos > CLIENT_SESSION_TIMEOUT_NANOS) {
+                resetClient();
             }
-            if (payload.total() != clientTotal || payload.index() < 0 || payload.index() >= clientTotal) {
+            int session = payload.session();
+            int total = payload.total();
+            int index = payload.index();
+            byte[] data = payload.data();
+            if (total < 0) {
+                //Server cancelled the session (encoding/sending failed); drop the partial data if it is the current session
+                if (session == clientSession) {
+                    resetClient();
+                }
                 return;
             }
-            CLIENT_CHUNKS.put(payload.index(), decodeChunk(registries, payload.data()));
+            if (total <= 0 || total > MAX_TOTAL_CHUNKS || data == null || data.length > MAX_PAYLOAD_BYTES) {
+                return;
+            }
+            if (session != clientSession) {
+                clientSession = session;
+                clientTotal = total;
+                clientSessionStartedNanos = now;
+                CLIENT_CHUNKS.clear();
+            }
+            if (total != clientTotal || index < 0 || index >= clientTotal || CLIENT_CHUNKS.size() >= MAX_TOTAL_CHUNKS) {
+                return;
+            }
+            List<RecipeHolder<?>> decodedChunk;
+            try {
+                decodedChunk = decodeChunk(registries, data);
+            } catch (RuntimeException e) {
+                LOGGER.error("Failed to decode synced recipe chunk {}/{}", index, clientTotal, e);
+                resetClient();
+                return;
+            }
+            CLIENT_CHUNKS.put(index, decodedChunk);
             if (CLIENT_CHUNKS.size() < clientTotal) {
                 return;
             }
@@ -184,20 +319,23 @@ public final class RecipeSync {
                     recipes.addAll(chunk);
                 }
             }
-            CLIENT_CHUNKS.clear();
-            clientSession = -1;
+            resetClient();
             RecipeMap map = buildRecipeMap(recipes);
             NeoForge.EVENT_BUS.post(new RecipesReceivedEvent(map));
+            if (clientRecipesNotifier != null) {
+                clientRecipesNotifier.accept(map);
+            }
             LOGGER.info("Received {} synced recipes", recipes.size());
         } catch (RuntimeException e) {
             LOGGER.error("Failed to process synced recipes", e);
         }
     }
 
-    /** Clears the partially received sync (called when leaving a server). */
+    /** Clears the partially received sync (called when joining/leaving a server). */
     public static void resetClient() {
         clientSession = -1;
         clientTotal = 0;
+        clientSessionStartedNanos = 0;
         CLIENT_CHUNKS.clear();
     }
 
@@ -223,15 +361,20 @@ public final class RecipeSync {
         return out.toByteArray();
     }
 
+    /** Decompresses {@code data} with a hard upper bound so a malicious/corrupt stream cannot exhaust the client heap. */
     private static byte[] gunzip(byte[] data) {
         try (GZIPInputStream gzip = new GZIPInputStream(new ByteArrayInputStream(data))) {
-            return gzip.readAllBytes();
+            byte[] out = gzip.readNBytes(MAX_DECOMPRESSED_BYTES + 1);
+            if (out.length > MAX_DECOMPRESSED_BYTES) {
+                throw new IllegalStateException("Synced recipe chunk is larger than " + MAX_DECOMPRESSED_BYTES + " bytes decompressed");
+            }
+            return out;
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
     }
 
-    /** Server to client: one gzip-compressed chunk of the recipe map. */
+    /** Server to client: one gzip-compressed chunk of the recipe map. {@code total < 0} cancels the session. */
     public record RecipeSyncPayload(int session, int index, int total, byte[] data) implements CustomPacketPayload {
 
         public static final Type<RecipeSyncPayload> TYPE = new Type<>(Identifier.fromNamespaceAndPath("mekanism", "sync_recipes"));

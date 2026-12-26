@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Stream;
 import net.minecraft.core.Holder;
 import net.minecraft.core.HolderOwner;
@@ -15,7 +16,23 @@ import net.minecraft.util.RandomSource;
 /** The union of several holder sets. */
 public class OrHolderSet<T> implements HolderSet<T> {
 
+    /**
+     * Bumped whenever tags may have been rebound (data pack reload, client tag sync, server stop). Cached flattened unions carry
+     * the generation they were computed in, so a tag that was rebound in place (vanilla mutates {@code HolderSet.Named} via
+     * {@code bind}) is never served stale.
+     */
+    private static final AtomicLong TAG_GENERATION = new AtomicLong();
+
+    /** Drops every cached flattened union. Called when tags are (re)loaded. */
+    public static void invalidateAll() {
+        TAG_GENERATION.incrementAndGet();
+    }
+
+    private record Cached<T>(List<Holder<T>> holders, long generation, int[] componentSizes) {
+    }
+
     private final List<? extends HolderSet<T>> components;
+    private volatile Cached<T> cache;
 
     public OrHolderSet(List<? extends HolderSet<T>> components) {
         this.components = List.copyOf(components);
@@ -26,7 +43,45 @@ public class OrHolderSet<T> implements HolderSet<T> {
     }
 
     private List<Holder<T>> holders() {
-        return components.stream().flatMap(HolderSet::stream).distinct().toList();
+        Cached<T> cached = cache;
+        long generation = TAG_GENERATION.get();
+        if (cached != null && cached.generation() == generation && sizesMatch(cached.componentSizes())) {
+            return cached.holders();
+        }
+        List<Holder<T>> holders = components.stream().flatMap(HolderSet::stream).distinct().toList();
+        try {
+            if (isBound()) {
+                int[] sizes = new int[components.size()];
+                for (int i = 0; i < sizes.length; i++) {
+                    sizes[i] = components.get(i).size();
+                }
+                cache = new Cached<>(holders, generation, sizes);
+            } else {
+                //Tags are not bound yet; do not cache an incomplete union
+                cache = null;
+            }
+        } catch (IllegalStateException e) {
+            //A tag was rebound while we were reading it; just hand out this result uncached
+            cache = null;
+        }
+        return holders;
+    }
+
+    private boolean sizesMatch(int[] sizes) {
+        if (sizes.length != components.size()) {
+            return false;
+        }
+        for (int i = 0; i < sizes.length; i++) {
+            try {
+                if (components.get(i).size() != sizes[i]) {
+                    return false;
+                }
+            } catch (IllegalStateException e) {
+                //A tag component is unbound again (its size() throws)
+                return false;
+            }
+        }
+        return true;
     }
 
     @Override

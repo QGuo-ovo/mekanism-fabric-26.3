@@ -7,6 +7,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.ServiceConfigurationError;
 import java.util.ServiceLoader;
 import java.util.TreeMap;
 import java.util.function.Supplier;
@@ -32,12 +33,23 @@ public class FactoryRegistry {
 
     public static void load() {
         boolean hasRegistry = false;
-        for (IComputerMethodRegistry registry : ServiceLoader.load(IComputerMethodRegistry.class, FactoryRegistry.class.getClassLoader())) {
-            registry.register();
-            hasRegistry = true;
+        ServiceLoader<IComputerMethodRegistry> loader = ServiceLoader.load(IComputerMethodRegistry.class, FactoryRegistry.class.getClassLoader());
+        try {
+            for (IComputerMethodRegistry registry : loader) {
+                try {
+                    registry.register();
+                    hasRegistry = true;
+                } catch (RuntimeException | LinkageError ex) {
+                    Mekanism.logger.error("Failed to run computer method registry {}", registry.getClass().getName(), ex);
+                }
+            }
+        } catch (ServiceConfigurationError err) {
+            Mekanism.logger.error("Failed to load IComputerMethodRegistry services", err);
         }
         if (!hasRegistry) {
             Mekanism.logger.error("Expected to find at least one IComputerMethodRegistry, but didn't find any");
+        } else if (factories.isEmpty() && interfaceFactories.isEmpty()) {
+            Mekanism.logger.error("IComputerMethodRegistry services did not register any computer method factories");
         }
     }
 
@@ -74,12 +86,26 @@ public class FactoryRegistry {
     public static void bindTo(BoundMethodHolder holder, @Nullable Object subject, Class<?> subjectClass) {
         List<? extends ComputerMethodFactory<?>> factoriesToBind = getHandlersForHierarchy(subjectClass);
         for (ComputerMethodFactory computerMethodFactory : factoriesToBind) {
-            computerMethodFactory.bindTo(subject, holder);
+            try {
+                computerMethodFactory.bindTo(subject, holder);
+            } catch (RuntimeException ex) {
+                Mekanism.logger.error("Failed to bind computer methods from factory {}", computerMethodFactory.getClass().getName(), ex);
+            }
         }
         for (Map.Entry<Class<?>, Lazy<? extends ComputerMethodFactory<?>>> interfaceEntry : interfaceFactories.entrySet()) {
             if (interfaceEntry.getKey().isAssignableFrom(subjectClass)) {
-                ComputerMethodFactory computerMethodFactory = interfaceEntry.getValue().get();
-                computerMethodFactory.bindTo(subject, holder);
+                ComputerMethodFactory computerMethodFactory;
+                try {
+                    computerMethodFactory = interfaceEntry.getValue().get();
+                } catch (RuntimeException ex) {
+                    Mekanism.logger.error("Failed to build computer method factory for interface {}", interfaceEntry.getKey().getName(), ex);
+                    continue;
+                }
+                try {
+                    computerMethodFactory.bindTo(subject, holder);
+                } catch (RuntimeException ex) {
+                    Mekanism.logger.error("Failed to bind computer methods from factory {}", computerMethodFactory.getClass().getName(), ex);
+                }
             }
         }
     }
@@ -131,10 +157,18 @@ public class FactoryRegistry {
             for (Class<?> aClass : superClasses.getOrDefault(target, Collections.emptyList())) {
                 Lazy<? extends ComputerMethodFactory<?>> computerMethodFactoryLazy = factories.get(aClass);
                 if (computerMethodFactoryLazy != null) {
-                    outList.add(computerMethodFactoryLazy.get());
+                    try {
+                        outList.add(computerMethodFactoryLazy.get());
+                    } catch (RuntimeException ex) {
+                        Mekanism.logger.error("Failed to build computer method factory for {}", aClass.getName(), ex);
+                    }
                 }
             }
-            outList.add(factories.get(target).get());
+            try {
+                outList.add(factories.get(target).get());
+            } catch (RuntimeException ex) {
+                Mekanism.logger.error("Failed to build computer method factory for {}", target.getName(), ex);
+            }
             return outList;
         }
         Class<?> parent = target.getSuperclass();

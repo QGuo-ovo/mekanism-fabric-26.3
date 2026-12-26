@@ -12,7 +12,7 @@ import org.spongepowered.asm.mixin.injection.Redirect;
 @Mixin(LevelChunk.class)
 public abstract class LevelChunkUpdateTagMixin {
 
-    @Redirect(method = "lambda$replaceWithPacketData$0", require = 0,
+    @Redirect(method = "lambda$replaceWithPacketData$0", require = 1,
           at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/block/entity/BlockEntity;loadWithComponents(Lnet/minecraft/world/level/storage/ValueInput;)V"))
     private void mekanism$handleUpdateTag(BlockEntity blockEntity, ValueInput input) {
         ((IBlockEntityExtension) blockEntity).handleUpdateTag(input);

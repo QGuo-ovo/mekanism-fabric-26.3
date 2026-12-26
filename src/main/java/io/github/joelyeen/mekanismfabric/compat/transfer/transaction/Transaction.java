@@ -60,8 +60,9 @@ public final class Transaction implements TransactionContext, AutoCloseable {
 
     private final Transaction parent; //null for a root transaction
     private final int depth;
-    private final List<CloseCallback> closeCallbacks = new ArrayList<>();
-    private final List<OuterCloseCallback> outerCloseCallbacks = new ArrayList<>();
+    //Mostly a simulation transaction without any callbacks, so these lists are created on first use
+    private List<CloseCallback> closeCallbacks;
+    private List<OuterCloseCallback> outerCloseCallbacks;
     private boolean closed;
 
     private Transaction(Transaction parent, int depth) {
@@ -89,13 +90,21 @@ public final class Transaction implements TransactionContext, AutoCloseable {
     @Override
     public void addCloseCallback(CloseCallback callback) {
         ensureOpen();
-        closeCallbacks.add(Objects.requireNonNull(callback));
+        Objects.requireNonNull(callback);
+        if (closeCallbacks == null) {
+            closeCallbacks = new ArrayList<>(2);
+        }
+        closeCallbacks.add(callback);
     }
 
     @Override
     public void addOuterCloseCallback(OuterCloseCallback callback) {
         ensureOpen();
-        outerCloseCallbacks.add(Objects.requireNonNull(callback));
+        Objects.requireNonNull(callback);
+        if (outerCloseCallbacks == null) {
+            outerCloseCallbacks = new ArrayList<>(2);
+        }
+        outerCloseCallbacks.add(callback);
     }
 
     /**
@@ -135,8 +144,10 @@ public final class Transaction implements TransactionContext, AutoCloseable {
         stack.removeLast();
         try {
             //Run close callbacks in reverse order. They may look up this transaction's parents by depth, which are still open
-            for (int i = closeCallbacks.size() - 1; i >= 0; i--) {
-                closeCallbacks.get(i).onClose(this, result);
+            if (closeCallbacks != null) {
+                for (int i = closeCallbacks.size() - 1; i >= 0; i--) {
+                    closeCallbacks.get(i).onClose(this, result);
+                }
             }
         } finally {
             if (stack.isEmpty()) {
@@ -144,7 +155,14 @@ public final class Transaction implements TransactionContext, AutoCloseable {
                 runOuterCallbacks(result);
             } else if (result.wasCommitted()) {
                 //Let the parent run them when it closes
-                Objects.requireNonNull(parent).outerCloseCallbacks.addAll(outerCloseCallbacks);
+                if (outerCloseCallbacks != null) {
+                    Transaction parentTransaction = Objects.requireNonNull(parent);
+                    if (parentTransaction.outerCloseCallbacks == null) {
+                        parentTransaction.outerCloseCallbacks = new ArrayList<>(outerCloseCallbacks);
+                    } else {
+                        parentTransaction.outerCloseCallbacks.addAll(outerCloseCallbacks);
+                    }
+                }
             } else {
                 runOuterCallbacks(Result.ABORTED);
             }
@@ -155,6 +173,9 @@ public final class Transaction implements TransactionContext, AutoCloseable {
     }
 
     private void runOuterCallbacks(Result result) {
+        if (outerCloseCallbacks == null) {
+            return;
+        }
         for (int i = outerCloseCallbacks.size() - 1; i >= 0; i--) {
             outerCloseCallbacks.get(i).afterOuterClose(result);
         }

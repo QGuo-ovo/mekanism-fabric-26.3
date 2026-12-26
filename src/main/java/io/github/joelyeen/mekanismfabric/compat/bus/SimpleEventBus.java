@@ -1,16 +1,25 @@
 package io.github.joelyeen.mekanismfabric.compat.bus;
 
+import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.MethodType;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 
 /**
  * Simple synchronous {@link IEventBus}. Listeners run in priority order, and in registration order within a priority.
+ * <p>
+ * The first {@link #post(Event)} of a concrete event class filters the priority ordered listeners down to the ones that can
+ * receive that class and caches the result, so steady state dispatch only walks the listeners that actually match. The cache is
+ * dropped whenever a listener is added.
  */
 public class SimpleEventBus implements IEventBus {
 
@@ -18,6 +27,8 @@ public class SimpleEventBus implements IEventBus {
     }
 
     private volatile List<Listener> listeners = List.of();
+    /** Per concrete event class, the listeners matching it in (priority, registration order). Guarded by {@code this} for writes. */
+    private final Map<Class<? extends Event>, List<Listener>> dispatchCache = new ConcurrentHashMap<>();
 
     @Override
     public <T extends Event> void addListener(Class<T> eventType, Consumer<T> listener) {
@@ -52,31 +63,85 @@ public class SimpleEventBus implements IEventBus {
             }
             method.setAccessible(true);
             Object instance = staticOnly ? null : target;
-            add(new Listener(annotation.priority(), (Class<? extends Event>) params[0], annotation.receiveCanceled(), event -> {
+            add(new Listener(annotation.priority(), (Class<? extends Event>) params[0], annotation.receiveCanceled(), toConsumer(method, instance)));
+        }
+    }
+
+    /**
+     * Wraps a {@code @SubscribeEvent} method in a consumer, invoking it through a method handle instead of reflection. Exceptions
+     * behave like the old {@code Method.invoke} path: runtime exceptions and errors propagate as-is, checked throwables are
+     * wrapped in a {@link RuntimeException}.
+     */
+    private static Consumer<Event> toConsumer(Method method, Object instance) {
+        try {
+            MethodHandle handle = MethodHandles.lookup().unreflect(method);
+            if (instance != null) {
+                handle = handle.bindTo(instance);
+            }
+            MethodHandle target = handle.asType(MethodType.methodType(void.class, Event.class));
+            return event -> {
+                try {
+                    target.invokeExact(event);
+                } catch (RuntimeException | Error e) {
+                    throw e;
+                } catch (Throwable t) {
+                    throw new RuntimeException(t);
+                }
+            };
+        } catch (IllegalAccessException | RuntimeException | LinkageError e) {
+            //Fall back to reflection if the method cannot be adapted to a method handle
+            return event -> {
                 try {
                     method.invoke(instance, event);
-                } catch (InvocationTargetException e) {
-                    if (e.getCause() instanceof RuntimeException runtime) {
+                } catch (InvocationTargetException ex) {
+                    Throwable cause = ex.getCause();
+                    if (cause instanceof RuntimeException runtime) {
                         throw runtime;
-                    } else if (e.getCause() instanceof Error error) {
+                    } else if (cause instanceof Error error) {
                         throw error;
                     }
-                    throw new RuntimeException(e.getCause());
-                } catch (IllegalAccessException e) {
-                    throw new RuntimeException(e);
+                    throw new RuntimeException(cause);
+                } catch (IllegalAccessException ex) {
+                    throw new RuntimeException(ex);
                 }
-            }));
+            };
         }
     }
 
     @Override
     public <T extends Event> T post(T event) {
-        for (Listener listener : listeners) {
-            if (listener.type().isInstance(event) && (!event.canceled || listener.receiveCanceled())) {
+        Class<? extends Event> eventClass = event.getClass();
+        List<Listener> dispatch = dispatchCache.get(eventClass);
+        if (dispatch == null) {
+            dispatch = computeDispatch(eventClass);
+        }
+        for (Listener listener : dispatch) {
+            if (!event.canceled || listener.receiveCanceled()) {
                 listener.consumer().accept(event);
             }
         }
         return event;
+    }
+
+    private List<Listener> computeDispatch(Class<? extends Event> eventClass) {
+        List<Listener> cached = dispatchCache.get(eventClass);
+        if (cached != null) {
+            return cached;
+        }
+        synchronized (this) {
+            cached = dispatchCache.get(eventClass);
+            if (cached == null) {
+                List<Listener> matched = new ArrayList<>();
+                for (Listener listener : listeners) {
+                    if (listener.type().isAssignableFrom(eventClass)) {
+                        matched.add(listener);
+                    }
+                }
+                cached = List.copyOf(matched);
+                dispatchCache.put(eventClass, cached);
+            }
+        }
+        return cached;
     }
 
     private synchronized void add(Listener listener) {
@@ -85,5 +150,7 @@ public class SimpleEventBus implements IEventBus {
         //List.sort is stable, so registration order is kept within a priority
         copy.sort(Comparator.comparing(Listener::priority));
         listeners = List.copyOf(copy);
+        //The cached per event class dispatch lists are stale now
+        dispatchCache.clear();
     }
 }

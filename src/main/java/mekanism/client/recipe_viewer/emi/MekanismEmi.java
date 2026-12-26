@@ -16,7 +16,6 @@ import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.BiFunction;
@@ -67,18 +66,14 @@ import mekanism.common.MekanismLang;
 import mekanism.common.capabilities.Capabilities;
 import mekanism.common.component.containers.type.ContainerType;
 import mekanism.common.config.MekanismConfig;
-import mekanism.common.content.blocktype.FactoryType;
 import mekanism.common.recipe.IMekanismRecipeTypeProvider;
 import mekanism.common.recipe.MekanismRecipeType;
 import mekanism.common.registries.MekanismBlocks;
 import mekanism.common.registries.MekanismContainerTypes;
-import mekanism.common.registries.MekanismDataComponents;
 import mekanism.common.registries.MekanismFluids;
 import mekanism.common.registries.MekanismItems;
-import mekanism.common.tier.FactoryTier;
 import mekanism.common.tile.machine.TileEntityChemicalOxidizer;
 import mekanism.common.tile.machine.TileEntityNutritionalLiquifier;
-import mekanism.common.util.EnumUtils;
 import mekanism.common.util.ItemAccessUtils;
 import mekanism.common.util.RegistryUtils;
 import net.minecraft.client.Minecraft;
@@ -173,7 +168,7 @@ public class MekanismEmi implements EmiPlugin {
               registry.addRegistryAdapter(EmiRegistryAdapter.simple(Chemical.class, chemicalRegistry, ChemicalEmiStack::new)));
     }
 
-    private static Optional<Registry<Chemical>> findChemicalRegistry() {
+    public static Optional<Registry<Chemical>> findChemicalRegistry() {
         Optional<Registry<Chemical>> fromLevel = getRegistry(MekanismRegistries.Keys.CHEMICAL);
         if (fromLevel.isPresent()) {
             return fromLevel;
@@ -272,9 +267,15 @@ public class MekanismEmi implements EmiPlugin {
         addCategoryAndRecipes(registry, RecipeViewerRecipeType.NUCLEOSYNTHESIZING, NucleosynthesizingEmiRecipe::new);
 
         //TODO - Emi: Figure out the registry access, maybe we can get it from the EmiRegistry
-        HolderLookup.Provider registries = Objects.requireNonNull(getRegistryAccess());
-        addCategoryAndRecipes(registry, RecipeViewerRecipeType.SPS, SPSEmiRecipe::new, SPSRecipeViewerRecipe.getSPSRecipes(registries));
-        addCategoryAndRecipes(registry, RecipeViewerRecipeType.BOILER, BoilerEmiRecipe::new, BoilerRecipeViewerRecipe.getBoilerRecipes(registries));
+        HolderLookup.Provider registries = getRegistryAccess();
+        if (registries == null) {
+            Mekanism.logger.warn("Failed to find registry access while registering EMI recipes");
+            addCategoryAndRecipes(registry, RecipeViewerRecipeType.SPS, SPSEmiRecipe::new, List.of());
+            addCategoryAndRecipes(registry, RecipeViewerRecipeType.BOILER, BoilerEmiRecipe::new, List.of());
+        } else {
+            addCategoryAndRecipes(registry, RecipeViewerRecipeType.SPS, SPSEmiRecipe::new, SPSRecipeViewerRecipe.getSPSRecipes(registries));
+            addCategoryAndRecipes(registry, RecipeViewerRecipeType.BOILER, BoilerEmiRecipe::new, BoilerRecipeViewerRecipe.getBoilerRecipes(registries));
+        }
 
         addCategoryAndRecipes(registry, RecipeViewerRecipeType.SAWING, SawmillEmiRecipe::new);
 
@@ -364,10 +365,11 @@ public class MekanismEmi implements EmiPlugin {
     @Nullable
     public static RegistryAccess getRegistryAccess() {
         Level level = MekanismClient.tryGetClientWorld();
-        if (level == null) {
-            return null;
+        if (level != null) {
+            return level.registryAccess();
         }
-        return level.registryAccess();
+        ClientPacketListener connection = Minecraft.getInstance().getConnection();
+        return connection != null ? connection.registryAccess() : null;
     }
 
     public static <E> Optional<Registry<E>> getRegistry(ResourceKey<? extends Registry<? extends E>> registryKey) {

@@ -63,3 +63,4 @@ HANDOFF.md
 tools/__pycache__/
 libs/*.jar
 /logs/
+/jar/

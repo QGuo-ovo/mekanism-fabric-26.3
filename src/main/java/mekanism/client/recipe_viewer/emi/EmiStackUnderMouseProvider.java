@@ -19,7 +19,7 @@ public class EmiStackUnderMouseProvider implements EmiStackProvider<Screen> {
                 EmiStack emiStack;
                 switch (ingredient) {
                     case ItemStack stack -> emiStack = EmiStack.of(stack);
-                    case FluidStack stack -> emiStack = EmiStack.of(stack.getFluid(), stack.getComponentsPatch(), stack.amount());
+                    case FluidStack stack -> emiStack = EmiStack.of(stack.getFluid(), stack.getComponentsPatch(), EmiFluidConversion.toEmiAmount(stack.amount()));
                     case ChemicalStack stack -> emiStack = new ChemicalEmiStack(stack);
                     default -> {
                         return EmiStackInteraction.EMPTY;

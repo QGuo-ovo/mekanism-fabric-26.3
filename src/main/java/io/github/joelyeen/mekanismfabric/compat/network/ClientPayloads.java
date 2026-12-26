@@ -26,6 +26,11 @@ public final class ClientPayloads {
         ClientPlayNetworking.registerGlobalReceiver(io.github.joelyeen.mekanismfabric.compat.config.ConfigSyncPayload.TYPE, (payload, context) ->
               io.github.joelyeen.mekanismfabric.compat.config.ConfigSync.handleClient(payload, context.client().hasSingleplayerServer()));
         io.github.joelyeen.mekanismfabric.compat.network.LookingAtClientSync.register();
+        //Start every connection with empty client side sync state (stale state may be left over from a previous server)
+        net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> {
+            MenuDataPayload.clear();
+            RecipeSync.resetClient();
+        });
         PayloadRegistrar.CLIENT_RECEIVERS.forEach(Runnable::run);
         PayloadRegistrar.CLIENT_RECEIVERS.clear();
     }

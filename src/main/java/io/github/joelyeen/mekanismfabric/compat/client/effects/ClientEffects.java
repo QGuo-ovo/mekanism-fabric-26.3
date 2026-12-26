@@ -16,6 +16,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.BiConsumer;
 import java.util.function.Supplier;
 import net.fabricmc.fabric.api.client.particle.v1.ParticleProviderRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.ExtractItemDecorationsCallback;
@@ -71,12 +72,17 @@ public final class ClientEffects {
     private static final List<RegisterParticleGroupsEvent.Entry> PARTICLE_GROUPS = new ArrayList<>();
     private static final List<RegisterPictureInPictureRenderersEvent.Entry> PIPS = new ArrayList<>();
     private static final List<RegisterRenderStateModifiersEvent.Entry> STATE_MODIFIERS = new ArrayList<>();
+    /** {@link #STATE_MODIFIERS} with the support check resolved once at init, so rendering never inspects renderer classes. */
+    private static final List<PreparedModifier> PREPARED_MODIFIERS = new ArrayList<>();
     private static final Map<Item, List<IItemDecorator>> DECORATORS = new LinkedHashMap<>();
     /** Custom block outline renderers collected during the last outline extraction. */
     private static final List<CustomBlockOutlineRenderer> PENDING_OUTLINES = new ArrayList<>();
     private static List<ParticleRenderType> particleOrder;
     private static boolean modifierWarned;
     private static boolean initialized;
+
+    private record PreparedModifier(boolean supported, String rawTypeName, BiConsumer<Object, Object> modifier) {
+    }
 
     private ClientEffects() {
     }
@@ -101,6 +107,14 @@ public final class ClientEffects {
         RegisterRenderStateModifiersEvent modifiers = new RegisterRenderStateModifiersEvent();
         CompatBootstrap.MOD_BUS.post(modifiers);
         STATE_MODIFIERS.addAll(modifiers.entries());
+        for (RegisterRenderStateModifiersEvent.Entry entry : STATE_MODIFIERS) {
+            String raw = entry.rendererType().getRawType().getSimpleName();
+            //Only living entity renderers are registered upstream; other renderer types would need the renderer instance
+            boolean supported = raw.equals("LivingEntityRenderer") || raw.equals("EntityRenderer");
+            @SuppressWarnings("unchecked")
+            BiConsumer<Object, Object> modifier = (BiConsumer<Object, Object>) entry.modifier();
+            PREPARED_MODIFIERS.add(new PreparedModifier(supported, raw, modifier));
+        }
 
         RegisterItemDecorationsEvent decorations = new RegisterItemDecorationsEvent();
         CompatBootstrap.MOD_BUS.post(decorations);
@@ -198,7 +212,7 @@ public final class ClientEffects {
     // ---------------------------------------------------------------- render state modifiers (called from EntityStateModifiersMixin)
 
     public static void applyStateModifiers(Entity entity, EntityRenderState state) {
-        if (STATE_MODIFIERS.isEmpty() || state == null) {
+        if (PREPARED_MODIFIERS.isEmpty() || state == null) {
             return;
         }
         if (state instanceof io.github.joelyeen.mekanismfabric.compat.client.inject.IEntityRenderStateExtension ext) {
@@ -208,21 +222,17 @@ public final class ClientEffects {
             } catch (UnsupportedOperationException ignored) {
             }
         }
-        for (RegisterRenderStateModifiersEvent.Entry entry : STATE_MODIFIERS) {
-            String raw = entry.rendererType().getRawType().getSimpleName();
-            //Only living entity renderers are registered upstream; other renderer types would need the renderer instance
-            if (!raw.equals("LivingEntityRenderer") && !raw.equals("EntityRenderer")) {
+        for (PreparedModifier entry : PREPARED_MODIFIERS) {
+            if (!entry.supported()) {
                 if (!modifierWarned) {
                     modifierWarned = true;
-                    LOGGER.warn("Render state modifier for {} is not supported yet", raw);
+                    LOGGER.warn("Render state modifier for {} is not supported yet", entry.rawTypeName());
                 }
                 continue;
             }
             if (entity instanceof LivingEntity && state instanceof LivingEntityRenderState) {
                 try {
-                    @SuppressWarnings("unchecked")
-                    java.util.function.BiConsumer<Object, Object> modifier = (java.util.function.BiConsumer<Object, Object>) entry.modifier();
-                    modifier.accept(entity, state);
+                    entry.modifier().accept(entity, state);
                 } catch (ClassCastException ignored) {
                     //modifier targets a more specific entity/state type
                 }

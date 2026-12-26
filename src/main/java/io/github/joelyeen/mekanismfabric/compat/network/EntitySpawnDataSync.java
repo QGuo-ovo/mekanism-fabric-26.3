@@ -29,6 +29,8 @@ import org.slf4j.LoggerFactory;
 public final class EntitySpawnDataSync {
 
     private static final Logger LOGGER = LoggerFactory.getLogger("Mekanism/EntitySpawnDataSync");
+    /** Upper bound for the serialized spawn data of one entity (only a few small fields exist today). */
+    private static final int MAX_SPAWN_DATA_BYTES = 16 * 1024;
 
     private EntitySpawnDataSync() {
     }
@@ -47,7 +49,13 @@ public final class EntitySpawnDataSync {
                 RegistryFriendlyByteBuf buffer = new RegistryFriendlyByteBuf(Unpooled.buffer(), player.registryAccess());
                 try {
                     complexSpawn.writeSpawnData(buffer);
-                    byte[] bytes = new byte[buffer.readableBytes()];
+                    int length = buffer.readableBytes();
+                    if (length > MAX_SPAWN_DATA_BYTES) {
+                        LOGGER.warn("Not sending spawn data for entity {} ({}): serialized data is {} bytes (limit {})",
+                              entity.getId(), entity.getType(), length, MAX_SPAWN_DATA_BYTES);
+                        return;
+                    }
+                    byte[] bytes = new byte[length];
                     buffer.readBytes(bytes);
                     ServerPlayNetworking.send(player, new SpawnDataPayload(entity.getId(), bytes));
                 } finally {
@@ -66,10 +74,18 @@ public final class EntitySpawnDataSync {
             LOGGER.debug("Ignoring spawn data for missing or non-complex entity {}", payload.entityId());
             return;
         }
+        byte[] data = payload.data();
+        if (data == null || data.length > MAX_SPAWN_DATA_BYTES) {
+            LOGGER.warn("Ignoring spawn data for entity {} of invalid size {}", payload.entityId(), data == null ? -1 : data.length);
+            return;
+        }
         try {
-            RegistryFriendlyByteBuf buffer = new RegistryFriendlyByteBuf(Unpooled.wrappedBuffer(payload.data()), level.registryAccess());
+            RegistryFriendlyByteBuf buffer = new RegistryFriendlyByteBuf(Unpooled.wrappedBuffer(data), level.registryAccess());
             try {
                 complexSpawn.readSpawnData(buffer);
+                if (buffer.readableBytes() != 0) {
+                    LOGGER.warn("Spawn data for entity {} ({}) had {} trailing byte(s)", entity.getId(), entity.getType(), buffer.readableBytes());
+                }
             } finally {
                 buffer.release();
             }

@@ -100,9 +100,12 @@ public class TileEntityChargepad extends TileEntityMekanism {
         if (itemHandler != null) {
             for (int slot = 0, slots = itemHandler.size(); slot < slots; slot++) {
                 //Note: We don't use strict here as we want to allow the item to move to an empty slot if it has to in order to be charged
-                ItemAccess diagAccess = ItemAccess.forHandlerIndex(itemHandler, slot);
-                int inserted = EnergyUtils.charge(internalEnergyHandler, diagAccess, energyToGive, transaction);
-                io.github.joelyeen.mekanismfabric.compat.ChargepadDiag.stack(slot, itemHandler.getResource(slot), itemHandler.getResource(slot).isEmpty() ? null : Capabilities.ENERGY.getCapability(diagAccess), inserted);
+                ItemAccess itemAccess = ItemAccess.forHandlerIndex(itemHandler, slot);
+                int inserted = EnergyUtils.charge(internalEnergyHandler, itemAccess, energyToGive, transaction);
+                if (io.github.joelyeen.mekanismfabric.compat.Diag.isEnabled()) {
+                    ItemResource resource = itemHandler.getResource(slot);
+                    io.github.joelyeen.mekanismfabric.compat.ChargepadDiag.stack(slot, resource, resource.isEmpty() ? null : Capabilities.ENERGY.getCapability(itemAccess), inserted);
+                }
                 if (inserted > 0) {
                     //Only allow charging one item per player each check of the chargepad
                     return true;

@@ -18,4 +18,9 @@ public abstract class HumanoidArmorLayerMixin {
     private void mekanismtools$captureEquipmentRenderer(RenderLayerParent<?, ?> parent, ArmorModelSet<?> modelSet, EquipmentLayerRenderer equipmentRenderer, CallbackInfo ci) {
         HumanoidArmorLayerMixinAccess.setEquipmentRenderer(equipmentRenderer);
     }
+
+    @Inject(method = "<init>(Lnet/minecraft/client/renderer/entity/RenderLayerParent;Lnet/minecraft/client/renderer/entity/ArmorModelSet;Lnet/minecraft/client/renderer/entity/ArmorModelSet;Lnet/minecraft/client/renderer/entity/layers/EquipmentLayerRenderer;)V", at = @At("TAIL"))
+    private void mekanismtools$captureEquipmentRendererWithBabyModel(RenderLayerParent<?, ?> parent, ArmorModelSet<?> modelSet, ArmorModelSet<?> babyModelSet, EquipmentLayerRenderer equipmentRenderer, CallbackInfo ci) {
+        HumanoidArmorLayerMixinAccess.setEquipmentRenderer(equipmentRenderer);
+    }
 }

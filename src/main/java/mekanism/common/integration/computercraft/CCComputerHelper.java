@@ -35,20 +35,30 @@ public class CCComputerHelper extends BaseComputerHelper {
 
     @Override
     public byte getByte(int param) throws ComputerException {
+        int value;
         try {
-            return (byte) arguments.getInt(param);
+            value = arguments.getInt(param);
         } catch (LuaException e) {
             throw new ComputerException(e);
         }
+        if (value < Byte.MIN_VALUE || value > Byte.MAX_VALUE) {
+            throw new ComputerException("Value out of byte range: " + value);
+        }
+        return (byte) value;
     }
 
     @Override
     public short getShort(int param) throws ComputerException {
+        int value;
         try {
-            return (short) arguments.getInt(param);
+            value = arguments.getInt(param);
         } catch (LuaException e) {
             throw new ComputerException(e);
         }
+        if (value < Short.MIN_VALUE || value > Short.MAX_VALUE) {
+            throw new ComputerException("Value out of short range: " + value);
+        }
+        return (short) value;
     }
 
     @Override
@@ -71,20 +81,31 @@ public class CCComputerHelper extends BaseComputerHelper {
 
     @Override
     public char getChar(int param) throws ComputerException {
+        String value;
         try {
-            return arguments.getString(param).charAt(0);
+            value = arguments.getString(param);
         } catch (LuaException e) {
             throw new ComputerException(e);
         }
+        if (value.isEmpty()) {
+            throw new ComputerException("Expected non-empty string at index " + param);
+        }
+        return value.charAt(0);
     }
 
     @Override
     public float getFloat(int param) throws ComputerException {
+        double value;
         try {
-            return (float) arguments.getDouble(param);
+            value = arguments.getFiniteDouble(param);
         } catch (LuaException e) {
             throw new ComputerException(e);
         }
+        float result = (float) value;
+        if (!Float.isFinite(result)) {
+            throw new ComputerException("Value out of float range: " + value);
+        }
+        return result;
     }
 
     @Override

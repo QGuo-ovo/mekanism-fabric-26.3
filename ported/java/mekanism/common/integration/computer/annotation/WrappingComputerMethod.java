@@ -8,7 +8,7 @@ import mekanism.common.integration.computer.MethodRestriction;
 import mekanism.common.integration.computer.SpecialComputerMethodWrapper;
 
 /// Wraps fields as getters and methods with return types into one or more "synthetic" methods, based on the wrapper class.
-@Retention(RetentionPolicy.CLASS)
+@Retention(RetentionPolicy.RUNTIME)
 @Target({ElementType.METHOD, ElementType.FIELD})
 public @interface WrappingComputerMethod {
 

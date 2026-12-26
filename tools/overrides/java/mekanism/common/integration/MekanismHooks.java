@@ -82,7 +82,10 @@ public final class MekanismHooks {
         Predicate<String> loadedCheck = modList == null ? _ -> false : modList::isLoaded;
         computerCraft = new IntegrationInfo(CC_MOD_ID, loadedCheck);
         craftTweaker = new IntegrationInfo("crafttweaker", loadedCheck);
-        curios = new IntegrationInfo(CURIOS_MOD_ID, loadedCheck.test(CURIOS_MOD_ID) || loadedCheck.test("trinkets") || loadedCheck.test("trinkets_updated"));
+        //Curios slots are provided through Trinkets (the pb4 "trinkets_updated" host, which also provides the legacy
+        //"trinkets" id). ICuriosHelper is only implemented on top of Trinkets, so a standalone "curios" mod must not
+        //report this integration as loaded, otherwise every ICuriosHelper caller would silently get empty results.
+        curios = new IntegrationInfo(CURIOS_MOD_ID, loadedCheck.test("trinkets") || loadedCheck.test("trinkets_updated"));
         darkModeEverywhere = new IntegrationInfo("darkmodeeverywhere", loadedCheck);
         jei = new IntegrationInfo(JEI_MOD_ID, loadedCheck);
         emi = new IntegrationInfo(EMI_MOD_ID, loadedCheck);
@@ -98,8 +101,11 @@ public final class MekanismHooks {
 
     @Nullable
     public ResourceHandler<ItemResource> getCuriosInventory(LivingEntity entity) {
-        ResourceHandler<ItemResource> curiosHandler = entity.getCapability(curiosItemHandler);
-        return curiosHandler != null ? curiosHandler : CuriosCompatBridge.getInventory(entity);
+        //Prefer the Trinkets bridge so that every caller reads from the same slot data source. Only when no
+        //Trinkets-backed inventory exists (Trinkets absent, or an entity without Trinkets attachments) fall back to a
+        //plain "curios:item_handler" capability provider.
+        ResourceHandler<ItemResource> trinketsHandler = CuriosCompatBridge.getInventory(entity);
+        return trinketsHandler != null ? trinketsHandler : entity.getCapability(curiosItemHandler);
     }
 
     public void hookCommonSetup() {

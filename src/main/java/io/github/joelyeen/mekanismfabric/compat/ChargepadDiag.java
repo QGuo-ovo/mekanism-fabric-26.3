@@ -15,21 +15,25 @@ public final class ChargepadDiag {
     }
 
     public static void entities(BlockPos pos, List<? extends LivingEntity> entities, int energyPerTick) {
-        if (!entities.isEmpty()) {
-            StringBuilder names = new StringBuilder();
-            for (LivingEntity entity : entities) {
-                names.append(BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType())).append(' ');
-            }
-            Diag.log("chargepad-entities", "chargepad at {} found {} charge target(s): {} energyPerTick={}", pos, entities.size(), names, energyPerTick);
+        if (!Diag.isEnabled() || entities.isEmpty()) {
+            return;
         }
+        StringBuilder names = new StringBuilder();
+        for (LivingEntity entity : entities) {
+            names.append(BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType())).append(' ');
+        }
+        Diag.log("chargepad-entities", "chargepad at {} found {} charge target(s): {} energyPerTick={}", pos, entities.size(), names, energyPerTick);
     }
 
     public static void noItemHandler(LivingEntity entity) {
+        if (!Diag.isEnabled()) {
+            return;
+        }
         Diag.log("chargepad-no-item-handler", "chargepad: no item handler capability for {} (cannot charge its items)", entity);
     }
 
     public static void stack(int slot, ItemResource resource, EnergyHandler handler, int inserted) {
-        if (resource.isEmpty()) {
+        if (!Diag.isEnabled() || resource.isEmpty()) {
             return;
         }
         String item = String.valueOf(BuiltInRegistries.ITEM.getKey(resource.getItem()));
@@ -42,6 +46,9 @@ public final class ChargepadDiag {
     }
 
     public static void robit(LivingEntity entity, EnergyHandler handler, int inserted) {
+        if (!Diag.isEnabled()) {
+            return;
+        }
         Diag.log("chargepad-robit:" + (handler != null) + (inserted > 0), "chargepad: {} energy handler {} inserted {}", entity, handler == null ? "null" : handler.getClass().getSimpleName(), inserted);
     }
 }

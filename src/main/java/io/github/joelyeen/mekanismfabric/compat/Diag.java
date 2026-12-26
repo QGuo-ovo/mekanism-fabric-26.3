@@ -24,6 +24,14 @@ public final class Diag {
     private Diag() {
     }
 
+    /**
+     * {@return whether diagnostics are active}. Hot paths check this before building log arguments or running extra capability
+     * queries, so that a release build pays nothing for diagnostics.
+     */
+    public static boolean isEnabled() {
+        return ENABLED;
+    }
+
     private static final Map<String, long[]> EVENTS = new ConcurrentHashMap<>();
 
     /**

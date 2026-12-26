@@ -5,13 +5,13 @@ import io.github.joelyeen.mekanismfabric.compat.transfer.item.ItemResource;
 import io.github.joelyeen.mekanismfabric.compat.transfer.transaction.TransactionContext;
 import java.util.List;
 
-/** An item handler where every index is backed by an {@link ItemAccess}-like slot. */
+/** An item handler where every index is backed by an {@link ItemAccess}-like slot. Stateless, so instances can be shared. */
 class SlotsResourceHandler implements ResourceHandler<ItemResource> {
 
-    private final List<? extends SlotItemAccess> slots;
+    private final List<SlotItemAccess> slots;
 
     SlotsResourceHandler(List<? extends SlotItemAccess> slots) {
-        this.slots = slots;
+        this.slots = List.copyOf(slots);
     }
 
     @Override

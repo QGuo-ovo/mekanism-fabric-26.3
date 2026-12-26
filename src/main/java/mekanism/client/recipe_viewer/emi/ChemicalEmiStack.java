@@ -4,22 +4,19 @@ import com.google.common.primitives.Ints;
 import dev.emi.emi.api.render.EmiRender;
 import dev.emi.emi.api.render.EmiTooltipComponents;
 import dev.emi.emi.api.stack.EmiStack;
-import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.Collectors;
-import mekanism.api.MekanismAPI;
-import mekanism.api.MekanismRegistries;
+import mekanism.api.chemical.BasicChemical;
 import mekanism.api.chemical.Chemical;
 import mekanism.api.chemical.ChemicalIds;
 import mekanism.api.chemical.ChemicalStack;
 import mekanism.api.chemical.SizedChemicalInstance;
 import mekanism.api.text.EnumColor;
-import mekanism.api.text.TextComponentUtil;
 import mekanism.client.MekanismClient;
-import mekanism.client.recipe_viewer.RecipeViewerUtils;
 import mekanism.client.render.MekanismRenderer;
+import mekanism.common.Mekanism;
 import mekanism.common.MekanismLang;
 import mekanism.common.util.text.TextUtils;
 import net.minecraft.client.Minecraft;
@@ -42,6 +39,10 @@ import io.github.joelyeen.mekanismfabric.compat.client.ClientTooltipFlag;
 
 public class ChemicalEmiStack extends EmiStack {
 
+    //Non-null fallback holder so EMI's getKey()/hashCode()/isEqual() never dereference null when the chemical registry is unavailable
+    private static final Holder<Chemical> EMPTY_CHEMICAL = Holder.direct(
+          new BasicChemical(ChemicalIds.EMPTY.identifier(), 0xFFFFFFFF, 0xFFFFFFFF, 0));
+
     private final Holder<Chemical> chemical;
 
     public ChemicalEmiStack(SizedChemicalInstance stack) {
@@ -52,8 +53,13 @@ public class ChemicalEmiStack extends EmiStack {
         //TODO - Emi: Re-evaluate usage and if we can just use the below, or what needs to happen
         // I am not sure if EmiRegistryAdapter even works with data pack registries in the first place,
         // so we might have to request a different entry point from Emi anyway
-        Optional<Registry<Chemical>> optionalRegistry = MekanismEmi.getRegistry(MekanismRegistries.Keys.CHEMICAL);
-        this(optionalRegistry.orElseThrow().wrapAsHolder(chemical), amount);
+        Optional<Registry<Chemical>> optionalRegistry = MekanismEmi.findChemicalRegistry();
+        if (optionalRegistry.isEmpty()) {
+            //Something went horribly wrong, bail with an empty stack
+            Mekanism.logger.warn("Failed to find chemical registry while constructing EMI chemical stack");
+        }
+        this.chemical = optionalRegistry.<Holder<Chemical>>map(registry -> registry.wrapAsHolder(chemical)).orElse(EMPTY_CHEMICAL);
+        this.amount = optionalRegistry.isEmpty() ? 0 : amount;
     }
 
     public ChemicalEmiStack(Holder<Chemical> chemical, long amount) {
@@ -72,7 +78,7 @@ public class ChemicalEmiStack extends EmiStack {
 
     @Override
     public void render(GuiGraphicsExtractor graphics, int x, int y, float delta, int flags) {
-        if ((flags & RENDER_ICON) != 0) {
+        if ((flags & RENDER_ICON) != 0 && !isEmpty()) {
             int color = chemical.value().tint();
             TextureAtlasSprite sprite = MekanismRenderer.getChemicalTexture(chemical);
             graphics.blitSprite(RenderPipelines.GUI_TEXTURED, sprite, x, y, 16, 16, ARGB.color(255, color));

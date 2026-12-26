@@ -1,5 +1,6 @@
 package mekanism.client.recipe_viewer.emi;
 
+import java.lang.ref.WeakReference;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import mekanism.client.gui.GuiMekanism;
@@ -11,6 +12,8 @@ public class MekanismEmiScreenHooks {
 
     private static final Map<Class<?>, Boolean> EMI_SCREENS = new ConcurrentHashMap<>();
     private static boolean initialized = false;
+    @Nullable
+    private static WeakReference<Screen> lastScreen;
 
     private MekanismEmiScreenHooks() {
     }
@@ -21,9 +24,14 @@ public class MekanismEmiScreenHooks {
         }
         initialized = true;
         ScreenEvents.BEFORE_INIT.register((client, newScreen, scaledWidth, scaledHeight) -> {
-            //If it is an Emi recipe screen, mark our current Mekanism screen that we are switching to EMI
-            // (https://github.com/emilyploszaj/emi/issues/481)
-            if (client.gui.screen() instanceof GuiMekanism<?> screen && !screen.switchingToRecipeViewer && isEmiScreen(newScreen)) {
+            //BEFORE_INIT is fired from Screen.init after Minecraft.setScreen has already replaced gui.screen(),
+            // so track the previously initialized screen weakly to detect GUI -> EMI recipe viewer transitions
+            Screen previous = lastScreen == null ? null : lastScreen.get();
+            lastScreen = new WeakReference<>(newScreen);
+            if (previous != null && previous != newScreen && previous instanceof GuiMekanism<?> screen
+                  && !screen.switchingToRecipeViewer && isEmiScreen(newScreen)) {
+                //If we are switching from a Mekanism GUI to an EMI recipe screen, mark the GUI so it doesn't close its container
+                // (https://github.com/emilyploszaj/emi/issues/481)
                 screen.switchingToRecipeViewer = true;
             }
         });

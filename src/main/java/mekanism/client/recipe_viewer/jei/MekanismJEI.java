@@ -135,6 +135,7 @@ public class MekanismJEI implements IModPlugin {
 
     public MekanismJEI() {
         MekanismJeiScreenHooks.init();
+        RecipeSyncNotifier.register();
     }
 
     public static IRecipeType<?> genericRecipeType(IRecipeViewerRecipeType<?> recipeType) {
@@ -403,7 +404,6 @@ public class MekanismJEI implements IModPlugin {
         RecipeRegistryHelper.addSimpleTransferHandler(registry, MekanismContainerTypes.ENRICHMENT_CHAMBER.get(), RecipeViewerRecipeType.ENRICHING);
         RecipeRegistryHelper.addSimpleTransferHandler(registry, MekanismContainerTypes.CRUSHER.get(), RecipeViewerRecipeType.CRUSHING);
         RecipeRegistryHelper.addSimpleTransferHandler(registry, MekanismContainerTypes.ENERGIZED_SMELTER.get(), RecipeViewerRecipeType.SMELTING);
-        RecipeRegistryHelper.addSimpleTransferHandler(registry, RobitContainer.class, MekanismContainerTypes.SMELTING_ROBIT.get(), RecipeViewerRecipeType.SMELTING);
         RecipeRegistryHelper.addTransferHandler(registry, new CombinerTransferHandler(transferHelper));
         RecipeRegistryHelper.addSimpleTransferHandler(registry, MekanismContainerTypes.CHEMICAL_OXIDIZER.get(), RecipeViewerRecipeType.OXIDIZING);
         RecipeRegistryHelper.addSimpleTransferHandler(registry, MekanismContainerTypes.PRECISION_SAWMILL.get(), RecipeViewerRecipeType.SAWING);

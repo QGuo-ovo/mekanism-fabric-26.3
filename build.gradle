@@ -51,6 +51,12 @@ tasks.withType(JavaCompile).configureEach {
 	it.options.release = 25
 }
 
+// Keep parameter names in class files: the reflective computer method factory reports them in method help/error messages,
+// matching the parameter names the upstream annotation processor took from source.
+tasks.named('compileJava') {
+	options.compilerArgs += ['-parameters']
+}
+
 java {
 	// Loom will automatically attach sourcesJar to a RemapSourcesJar task and to the "build" task
 	// if it is present.

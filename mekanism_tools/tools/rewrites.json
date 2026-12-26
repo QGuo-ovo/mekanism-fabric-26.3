@@ -750,18 +750,6 @@
    "to": "io.github.joelyeen.mekanismfabric.compat.client.events.ClientPlayerNetworkEvent"
   },
   {
-   "from": "mezz.jei.api.ingredients.IIngredientType",
-   "to": "io.github.joelyeen.mekanismfabric.compat.integration.jei.IIngredientType"
-  },
-  {
-   "from": "mezz.jei.api.ingredients.IIngredientHelper",
-   "to": "io.github.joelyeen.mekanismfabric.compat.integration.jei.IIngredientHelper"
-  },
-  {
-   "from": "dev.emi.emi.api.stack.EmiStack",
-   "to": "io.github.joelyeen.mekanismfabric.compat.integration.emi.EmiStack"
-  },
-  {
    "from": "net.neoforged.neoforge.client",
    "to": "io.github.joelyeen.mekanismfabric.compat.client"
   },

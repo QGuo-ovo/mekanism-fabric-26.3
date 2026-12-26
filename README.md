@@ -10,7 +10,7 @@ An unofficial Fabric port of [Mekanism](https://github.com/mekanism/Mekanism) (2
 
 - Minecraft: 26.3
 - Java: 25
-- Fabric Loader 0.20.1, Fabric API 0.167.0+26.3, Loom 1.19.7, Gradle 9.8.2
+- Fabric Loader 0.20.1, Fabric API 0.167.0+26.3, Loom 1.19-SNAPSHOT, Gradle 9.8.2
 
 ## Building
 
@@ -31,7 +31,7 @@ cd ../mekanism_tools && ./gradlew build
 
 Outputs: `build/libs/mekanism-1.0.0.jar`, `mekanism_generators/build/libs/mekanismgenerators-1.0.0.jar`, `mekanism_tools/build/libs/mekanismtools-1.0.0.jar`.
 
-Both addons hook into the core through the `mekanism_addon` / `mekanism_addon_client` entrypoints and share the core's compat layer (see `docs/PORTING.md` and each addon's README).
+Both addons hook into the core through the `mekanism_addon` / `mekanism_addon_client` entrypoints and share the core's compat layer (see `docs/PORTING.md` and `mekanism_generators/README.md`; `mekanism_tools` has no separate README).
 
 ## How the port works
 
@@ -70,7 +70,7 @@ For reproducible offline/Gradle compilation of the `compileOnly` integration sou
 | `cc-tweaked-26.3-fabric-1.122.0.jar` | https://cdn.modrinth.com/data/gu7yAYhd/versions/6Vr5Iwam/cc-tweaked-26.3-fabric-1.122.0.jar |
 | `trinkets-4.2.1+26.3.jar` | https://cdn.modrinth.com/data/XaT8sLP6/versions/lVR1OKgV/trinkets-4.2.1%2B26.3.jar |
 
-- See each project's README and `docs/PORTING.md` for what has and has not been verified in-game. This is a port in progress, not a guaranteed-complete playable experience.
+- See `mekanism_generators/README.md` and `docs/PORTING.md` for what has and has not been verified in-game. This is a port in progress, not a guaranteed-complete playable experience.
 
 ## Known issues / not done
 

@@ -80,7 +80,14 @@ public final class CompatBootstrap {
         net.fabricmc.fabric.api.recipe.v1.ingredient.CustomIngredientSerializer.register(io.github.joelyeen.mekanismfabric.compat.crafting.DataComponentIngredient.SERIALIZER);
         //Capabilities are registered once everything else exists, like NeoForge does
         MOD_BUS.post(new RegisterCapabilitiesEvent());
+        //No provider can be added after RegisterCapabilitiesEvent, so freeze the registry for lock free and allocation free queries
+        io.github.joelyeen.mekanismfabric.compat.capabilities.CapabilityRegistry.freeze();
         io.github.joelyeen.mekanismfabric.compat.capabilities.CapabilityRegistry.logChemicalSummary();
+        //Tag unions cache their flattened holders, so drop those caches whenever tags are (re)loaded or the server stops
+        net.fabricmc.fabric.api.event.lifecycle.v1.CommonLifecycleEvents.TAGS_LOADED.register((registries, client) ->
+              io.github.joelyeen.mekanismfabric.compat.registry.holdersets.OrHolderSet.invalidateAll());
+        net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents.SERVER_STOPPED.register(server ->
+              io.github.joelyeen.mekanismfabric.compat.registry.holdersets.OrHolderSet.invalidateAll());
         MOD_BUS.post(new io.github.joelyeen.mekanismfabric.compat.network.RegisterPayloadHandlersEvent());
         MOD_BUS.post(new io.github.joelyeen.mekanismfabric.compat.events.RegisterTooltipAppendersEvent());
         MOD_BUS.post(new io.github.joelyeen.mekanismfabric.compat.fml.FMLCommonSetupEvent());

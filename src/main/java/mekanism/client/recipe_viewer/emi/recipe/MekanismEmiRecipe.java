@@ -26,6 +26,7 @@ import mekanism.client.gui.element.slot.GuiSlot;
 import mekanism.client.gui.element.slot.SlotType;
 import mekanism.client.recipe_viewer.RecipeViewerUtils;
 import mekanism.client.recipe_viewer.emi.ChemicalEmiStack;
+import mekanism.client.recipe_viewer.emi.EmiFluidConversion;
 import mekanism.client.recipe_viewer.emi.MekanismEmi;
 import mekanism.client.recipe_viewer.emi.MekanismEmiRecipeCategory;
 import mekanism.client.recipe_viewer.emi.widget.MekanismEmiWidget;
@@ -245,7 +246,7 @@ public abstract class MekanismEmiRecipe<RECIPE> extends AbstractContainerEventHa
     }
 
     protected static FluidEmiStack fluidStack(FluidStack stack) {
-        return new FluidEmiStack(stack.getFluid(), stack.getComponentsPatch(), stack.amount());
+        return new FluidEmiStack(stack.getFluid(), stack.getComponentsPatch(), EmiFluidConversion.toEmiAmount(stack.amount()));
     }
 
     protected EmiIngredient ingredient(ItemStackIngredient ingredient) {

@@ -6,13 +6,12 @@ import it.unimi.dsi.fastutil.objects.ObjectIntImmutablePair;
 import it.unimi.dsi.fastutil.objects.ObjectIntPair;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.stream.Collectors;
 import mekanism.common.integration.computer.ComputerMethodFactory.ComputerFunctionCaller;
 import io.github.joelyeen.mekanismfabric.compat.util.Lazy;
@@ -33,10 +32,10 @@ public abstract class BoundMethodHolder {
 
 
     protected final ListMultimap<String, BoundMethodData<?>> methods = ArrayListMultimap.create();
-    /// Method + arg count pairs to make sure methods are unique
-    private final Set<ObjectIntPair<String>> methodsKnown = new HashSet<>();
+    /// Method name + arg count lookup to make sure methods are unique and to allow direct lookup of overloads by argument count
+    private final Map<ObjectIntPair<String>, BoundMethodData<?>> methodsBySignature = new HashMap<>();
 
-    protected Lazy<String[]> methodNames = Lazy.of(() -> this.methods.keys().toArray(new String[0]));
+    protected Lazy<String[]> methodNames = Lazy.of(() -> this.methods.keySet().toArray(new String[0]));
 
     protected BoundMethodHolder() {
         register(HELP_METHOD, new WeakReference<>(this.methods), true);
@@ -44,10 +43,23 @@ public abstract class BoundMethodHolder {
     }
 
     public <T> void register(MethodData<T> method, @Nullable WeakReference<T> subject, boolean isHelpMethod) {
-        if (!methodsKnown.add(new ObjectIntImmutablePair<>(method.name(), method.argumentNames().length))) {
+        BoundMethodData<T> boundMethod = new BoundMethodData<>(method, subject, isHelpMethod);
+        if (this.methodsBySignature.putIfAbsent(new ObjectIntImmutablePair<>(method.name(), method.argumentNames().length), boundMethod) != null) {
             throw new RuntimeException("Duplicate method name " + method.name() + "_" + method.argumentNames().length);
         }
-        this.methods.put(method.name(), new BoundMethodData<>(method, subject, isHelpMethod));
+        this.methods.put(method.name(), boundMethod);
+    }
+
+    /// Looks up the overload of the given method that accepts the given number of arguments.
+    @Nullable
+    public BoundMethodData<?> findMethod(String name, int argumentCount) {
+        return this.methodsBySignature.get(new ObjectIntImmutablePair<>(name, argumentCount));
+    }
+
+    /// Human readable list of the argument counts accepted by the given method name (for error messages).
+    public String describeExpectedArgumentCounts(String name) {
+        Collection<BoundMethodData<?>> overloads = this.methods.get(name);
+        return overloads.stream().map(it -> String.valueOf(it.argumentNames().length)).collect(Collectors.joining(" or "));
     }
 
     public record BoundMethodData<T>(MethodData<T> method, @Nullable WeakReference<T> subject, boolean isHelpMethod) {

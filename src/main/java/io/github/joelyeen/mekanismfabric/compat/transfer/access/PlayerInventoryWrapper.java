@@ -4,8 +4,12 @@ import io.github.joelyeen.mekanismfabric.compat.transfer.ResourceHandler;
 import io.github.joelyeen.mekanismfabric.compat.transfer.item.ItemResource;
 import io.github.joelyeen.mekanismfabric.compat.transfer.transaction.Transaction;
 import io.github.joelyeen.mekanismfabric.compat.transfer.transaction.TransactionContext;
+import java.lang.ref.WeakReference;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.Map;
+import java.util.WeakHashMap;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Inventory;
@@ -17,6 +21,14 @@ public final class PlayerInventoryWrapper {
 
     /** The number of main inventory slots (hotbar and storage), which come before the armor slots. */
     private static final int MAIN_SLOTS = 36;
+
+    /**
+     * Cached slot views per player inventory. The keys are weak, and the cached slots only hold a weak reference to the
+     * inventory, so a player that logs out can still be collected. Slot indices of an {@link Inventory} are fixed (0..40) and the
+     * slots read the live stacks on every call, so the views stay valid for the lifetime of the inventory.
+     */
+    private static final Map<Inventory, ResourceHandler<ItemResource>> MAIN_SLOTS_CACHE = Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<Inventory, ResourceHandler<ItemResource>> ALL_SLOTS_CACHE = Collections.synchronizedMap(new WeakHashMap<>());
 
     public static PlayerInventoryWrapper of(Player player) {
         return new PlayerInventoryWrapper(player);
@@ -34,12 +46,7 @@ public final class PlayerInventoryWrapper {
 
     /** {@return a handler of the hotbar and storage slots, hotbar first} */
     public ResourceHandler<ItemResource> getMainSlots() {
-        List<SlotItemAccess> slots = new ArrayList<>(MAIN_SLOTS);
-        Inventory inventory = player.getInventory();
-        for (int i = 0; i < MAIN_SLOTS; i++) {
-            slots.add(new ContainerSlotItemAccess(inventory, i));
-        }
-        return new SlotsResourceHandler(slots);
+        return MAIN_SLOTS_CACHE.computeIfAbsent(player.getInventory(), inventory -> createSlots(inventory, MAIN_SLOTS));
     }
 
     /**
@@ -47,10 +54,14 @@ public final class PlayerInventoryWrapper {
      * Armor goes through {@link Inventory#setItem} (the equipment storage directly), so charging worn items does not trigger equip sounds or events.
      */
     public ResourceHandler<ItemResource> getAllSlots() {
-        List<SlotItemAccess> slots = new ArrayList<>(MAIN_SLOTS + 5);
-        Inventory inventory = player.getInventory();
-        for (int i = 0; i < MAIN_SLOTS + 5; i++) {
-            slots.add(new ContainerSlotItemAccess(inventory, i));
+        return ALL_SLOTS_CACHE.computeIfAbsent(player.getInventory(), inventory -> createSlots(inventory, MAIN_SLOTS + 5));
+    }
+
+    private static ResourceHandler<ItemResource> createSlots(Inventory inventory, int count) {
+        WeakReference<Inventory> reference = new WeakReference<>(inventory);
+        List<SlotItemAccess> slots = new ArrayList<>(count);
+        for (int i = 0; i < count; i++) {
+            slots.add(new SharedInventorySlotAccess(reference, i));
         }
         return new SlotsResourceHandler(slots);
     }
@@ -128,5 +139,40 @@ public final class PlayerInventoryWrapper {
             }
         });
         return amount;
+    }
+
+    /** A slot view of a cached {@link Inventory} that does not keep the inventory (and its player) strongly reachable. */
+    private static final class SharedInventorySlotAccess extends SlotItemAccess {
+
+        private final WeakReference<Inventory> inventory;
+        private final int slot;
+
+        private SharedInventorySlotAccess(WeakReference<Inventory> inventory, int slot) {
+            this.inventory = inventory;
+            this.slot = slot;
+        }
+
+        private Inventory inventory() {
+            Inventory current = inventory.get();
+            if (current == null) {
+                throw new IllegalStateException("Player inventory is no longer available");
+            }
+            return current;
+        }
+
+        @Override
+        protected ItemStack stack() {
+            return inventory().getItem(slot);
+        }
+
+        @Override
+        protected void set(ItemStack stack) {
+            inventory().setItem(slot, stack);
+        }
+
+        @Override
+        protected int slotLimit() {
+            return inventory().getMaxStackSize();
+        }
     }
 }
