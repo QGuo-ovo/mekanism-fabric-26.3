@@ -67,6 +67,10 @@ The base mod must never list ids of addons (for example in item definitions): an
 - Multiplayer: `RecipeSync` sends the recipes requested via `OnDatapackSyncEvent.sendRecipes` to remote clients (gzip JSON chunks encoded with `Recipe.DIRECT_CODEC`, rebuilt into a `RecipeMap` and posted as `RecipesReceivedEvent`), and `ConfigSync` sends `SYNCED` config values on login (restored to defaults on disconnect). `OnDatapackSyncEvent` is posted on login and after `/reload`.
 - `EntitySpawnDataSync` (`compat/network/EntitySpawnDataSync.java`) sends `IEntityWithComplexSpawn` extra spawn data (e.g. flamethrower flame mode) on `EntityTrackingEvents.START_TRACKING`, since 26.3 `ClientboundAddEntityPacket` has no extra-data buffer.
 
+## World generation (ores)
+
+Upstream NeoForge uses `data/mekanism/neoforge/biome_modifier/*.json` to add the ore placed features to overworld biomes. Fabric ignores that folder, so the port ships the equivalent Fabric data-driven biome modifiers in `src/main/resources/data/mekanism/fabric/biome_modifier/{osmium,tin,lead,uranium,fluorite,salt}.json` (`"type": "fabric:add_features"`, biomes `#mekanism:spawn_ores`, step `underground_ores`). Note the `fabric/` path segment: Fabric's registry-sync mixin maps non-`minecraft` dynamic registry keys (`fabric:biome_modifier`) to `data/<namespace>/<registry_namespace>/<registry_path>/`, so files placed directly under `data/mekanism/biome_modifier/` are silently ignored. The ore `ConfiguredFeature`/`PlacedFeature` JSONs stay in `data/mekanism/worldgen/` and the retrogen command still uses `GenHandler`.
+
 ## Optional integrations (`src/main/java` + upstream `src/integration` sources)
 
 Integration classes live in the main source set (`src/main/java/mekanism/...`, not `ported/java`, so `port.py` never overwrites the hand-ported Fabric adaptations). All third-party jars in `libs/` are declared with `compileOnly fileTree(dir: 'libs', include: ['*.jar'])` (and `../libs` for the two addons) and are never bundled or added to `depends`.

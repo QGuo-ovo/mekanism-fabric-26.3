@@ -45,6 +45,7 @@ Do not edit `ported/java` by hand. See `docs/PORTING.md` for the full workflow a
 - Server smoke test (Fabric 26.3 dedicated server, Java 25): all three mods load, Mixin phase passes, registries/datapacks load and the server reaches `Done (3.557s)!` with `mekanism`, `mekanismgenerators` and `mekanismtools` enabled.
 - Multiplayer (dedicated server + remote client): joining works; the server syncs the full recipe map (`RecipeSync`, gzip-compressed JSON chunks) and the `SYNCED` configs (`ConfigSync`) to each player on login and after `/reload`, so recipe lookups and server-side settings work for LAN guests and dedicated-server players too.
 - Jade integration (optional, compile-time only): ported upstream 26.3 `MekanismJadePlugin` (registered through Fabric's `jade` entrypoint) shows Mekanism energy (FE), fluid, chemical and progress information in Jade tooltips when Jade is installed. The Jade jar in `libs/` is a `compileOnly` dependency (CC-BY-NC-SA-4.0, Jade by Snownee) and is not bundled into the mod jar.
+- Ore generation works: osmium, tin, lead, uranium, fluorite and salt placed features are attached to overworld biomes through Fabric data-driven biome modifiers (`data/mekanism/fabric/biome_modifier/`), replacing the NeoForge-only `neoforge/biome_modifier` files.
 - Simplified Chinese (`zh_cn`) translations are complete for all three modules (100% of `en_us` keys, including config tooltips and Jade options).
 
 ### Optional ecosystem integrations
