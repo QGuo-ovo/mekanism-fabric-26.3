@@ -68,6 +68,8 @@ processResources {
 
 tasks.withType(JavaCompile).configureEach {
 	it.options.release = 25
+	// Keep parameter names for the reflective computer-method registry (help/error argument names)
+	it.options.compilerArgs += ['-parameters']
 }
 
 java {
