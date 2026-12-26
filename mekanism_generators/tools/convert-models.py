@@ -99,8 +99,8 @@ if NS != "mekanism":
             for cname, child in raw.get("children", {}).items():
                 if child.get("loader") == "neoforge:obj" and ref in OBJ_CHILD_OUT:
                     out = {k: v for k, v in child.items() if not k.startswith("__")}
-                    (MODELS / (OBJ_CHILD_OUT[ref] + ".json")).write_text(json.dumps(out, indent=2) + "\n")
-            p.write_text(json.dumps(load(ref), indent=2) + "\n"); n += 1
+                    (MODELS / (OBJ_CHILD_OUT[ref] + ".json")).write_text(json.dumps(out, indent=2) + "\n", encoding="utf-8", newline="\n")
+            p.write_text(json.dumps(load(ref), indent=2) + "\n", encoding="utf-8", newline="\n"); n += 1
     print("converted", n)
     sys.exit(0)
 
@@ -110,7 +110,7 @@ FIXED = {
     "item/upgrade.json": {"layer0": "mekanism:item/upgrade/speed"},
 }
 for rel, tex in FIXED.items():
-    (MODELS / rel).write_text(json.dumps({"parent": "minecraft:item/generated", "textures": tex}, indent=2) + "\n")
+    (MODELS / rel).write_text(json.dumps({"parent": "minecraft:item/generated", "textures": tex}, indent=2) + "\n", encoding="utf-8", newline="\n")
 # The meka tool is an OBJ model upstream (models/entity/mekatool_{right,left}.obj, exported from the .bbmodel next to it).
 # The .bbmodel holds the same cuboids, so build a vanilla elements model from it: bbmodel units == vanilla units (OBJ is bb/16),
 # uv px / (resolution / 16), per-cube euler rotation about its origin (26.3 supports arbitrary x/y/z angles), and the material of
@@ -179,14 +179,14 @@ def bbmodel_to_item(side):
     return {"gui_light": "front", "textures": textures, "elements": elements, "display": MEKATOOL_DISPLAY[side]}
 
 for side, rel in (("right", "item/meka_tool_default.json"), ("left", "item/meka_tool_left.json")):
-    (MODELS / rel).write_text(json.dumps(bbmodel_to_item(side), indent=2) + "\n")
+    (MODELS / rel).write_text(json.dumps(bbmodel_to_item(side), indent=2) + "\n", encoding="utf-8", newline="\n")
 
 n = 0
 for p in MODELS.rglob("*.json"):
     ref = "mekanism:" + p.relative_to(MODELS).with_suffix("").as_posix()
     raw = json.load(open(p))
     if raw.get("loader") == "neoforge:composite" or (raw.get("loader") == "neoforge:obj" and "/transmitter/" in ref):
-        p.write_text(json.dumps(load(ref), indent=2) + "\n"); n += 1
+        p.write_text(json.dumps(load(ref), indent=2) + "\n", encoding="utf-8", newline="\n"); n += 1
 print("converted", n)
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -307,7 +307,7 @@ def obj_groups(name):
     if name in _OBJ_CACHE:
         return _OBJ_CACHE[name]
     v, vt, vn, groups, g = [], [], [], {}, None
-    for line in (MODELS / "block" / name).read_text().splitlines():
+    for line in (MODELS / "block" / name).read_text(encoding="utf-8").splitlines():
         t = line.split()
         if not t:
             continue
@@ -516,8 +516,8 @@ def centre_conditions(face):
 
 def write_json(path, data):
     text = json.dumps(data, indent=2) + "\n"
-    if not path.exists() or path.read_text() != text:
-        path.write_text(text)
+    if not path.exists() or path.read_text(encoding="utf-8") != text:
+        path.write_text(text, encoding="utf-8", newline="\n")
 
 def tier_model_for(stem):
     """tier model of an already converted transmitter blockstate (basic_universal_cable -> small/universal_cable/basic)."""
@@ -551,7 +551,7 @@ def transmitter_blockstates():
                     write_json(centre_dir / f"{size}_side_{f}_{r}.json", centre_face_model(size, f, r))
     n = 0
     for p in sorted((root / "blockstates").glob("*.json")):
-        d = json.loads(p.read_text())
+        d = json.loads(p.read_text(encoding="utf-8"))
         tier = None
         if "variants" in d and isinstance(d["variants"].get("", None), dict):
             m = d["variants"][""].get("model", "")
@@ -602,7 +602,7 @@ def transmitter_blockstates():
                 multipart.append({"when": {dr: ctype}, "apply": {"model": model}})
         new = {"multipart": multipart}
         if new != d:
-            p.write_text(json.dumps(new, indent=2) + "\n"); n += 1
+            p.write_text(json.dumps(new, indent=2) + "\n", encoding="utf-8", newline="\n"); n += 1
     print("transmitter blockstates", n)
 
 transmitter_blockstates()
@@ -614,7 +614,7 @@ def flamethrower_display():
     p = MODELS / "item" / "flamethrower.json"
     if not p.exists():
         return
-    d = json.loads(p.read_text())
+    d = json.loads(p.read_text(encoding="utf-8"))
     disp = d.setdefault("display", {})
     want = {"thirdperson_righthand": [90, 0, 0], "thirdperson_lefthand": [90, 0, 0],
             "firstperson_righthand": [5, 5, 0], "firstperson_lefthand": [5, 5, 0]}
@@ -624,6 +624,6 @@ def flamethrower_display():
             disp[k]["rotation"] = rot
             changed = True
     if changed:
-        p.write_text(json.dumps(d, indent=4) + "\n")
+        p.write_text(json.dumps(d, indent=4) + "\n", encoding="utf-8", newline="\n")
 
 flamethrower_display()

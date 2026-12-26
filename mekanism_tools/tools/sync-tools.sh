@@ -13,6 +13,7 @@
 #
 # Usage: tools/sync-tools.sh <upstream checkout> <base mekanism fabric project>
 set -euo pipefail
+PY="$(command -v python3 || command -v python)"
 M="$1"; BASE="$2"; T="$(cd "$(dirname "$0")" && pwd)"; R="$T/../src/main/resources"
 BASE_ASSETS="$BASE/src/main/resources/assets/mekanism"
 [ -d "$BASE_ASSETS" ] || { echo "base project assets not found: $BASE_ASSETS" >&2; exit 1; }
@@ -21,15 +22,16 @@ cp -r "$M/src/tools/resources/assets/mekanismtools/." "$R/assets/mekanismtools/"
 cp -r "$M/src/datagen/generated/mekanismtools/assets/." "$R/assets/"
 cp -r "$M/src/datagen/generated/mekanismtools/data/." "$R/data/"
 cp "$M/src/datagen/generated/mekanismtools/pack.mcmeta" "$R/"
-python3 -I "$T/convert-data.py" "$R/data"
+"$PY" -I "$T/convert-data.py" "$R/data"
 # Persistent scratch: the base mod's assets/mekanism (~6450 files) is copied once and refreshed in place, while the
 # much smaller assets/mekanismtools tree is rebuilt each run. Windows Python needs D:/... paths, hence cygpath -m.
 # .sync-tools-scratch is a hidden local cache; add it to .gitignore (or delete it) before publishing.
-S="$(cygpath -m "$T/.sync-tools-scratch")"
+S="$T/.sync-tools-scratch"
+if command -v cygpath >/dev/null 2>&1; then S="$(cygpath -m "$S")"; fi
 mkdir -p "$S/assets/mekanism"
 cp -r "$BASE_ASSETS/." "$S/assets/mekanism/"
-python3 -c "import shutil, sys; shutil.rmtree(sys.argv[1], ignore_errors=True)" "$S/assets/mekanismtools"
+"$PY" -c "import shutil, sys; shutil.rmtree(sys.argv[1], ignore_errors=True)" "$S/assets/mekanismtools"
 cp -r "$R/assets/mekanismtools" "$S/assets/mekanismtools"
-python3 -I "$T/convert-assets.py" "$S/assets/mekanismtools"
-python3 -I "$T/convert-models.py" "$S/assets/mekanismtools"
+"$PY" -I "$T/convert-assets.py" "$S/assets/mekanismtools"
+"$PY" -I "$T/convert-models.py" "$S/assets/mekanismtools"
 cp -r "$S/assets/mekanismtools/." "$R/assets/mekanismtools/"

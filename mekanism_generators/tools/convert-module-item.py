@@ -35,5 +35,5 @@ for name in names:
     cases.append({"when": "%s:%s" % (NS, name), "model": {"type": "minecraft:model", "model": "%s:item/module/%s" % (NS, name)}})
 select["cases"] = cases
 out.parent.mkdir(parents=True, exist_ok=True)
-out.write_text(json.dumps(item, indent=2) + "\n", encoding="utf-8")
+out.write_text(json.dumps(item, indent=2) + "\n", encoding="utf-8", newline="\n")
 print("convert-module-item: %d base cases + %d of %s -> %s" % (base_count, len(names), NS, out))

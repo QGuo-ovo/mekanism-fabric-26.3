@@ -1,0 +1,150 @@
+#!/usr/bin/env python3
+"""Download the pinned compileOnly integration jars into libs/ (never bundled into mod jars).
+
+Why this exists:
+- The mod integrates optionally with JEI, EMI, Jade, WTHIT, CC: Tweaked and Trinkets.
+- Their jars are compileOnly: never committed to git, never shaded into the output jars,
+  and not required in fabric.mod.json.
+- build.gradle already falls back to Modrinth Maven for any jar missing from libs/.
+  Use this script to pre-fetch all jars into libs/ (for --offline builds or faster/verified
+  downloads), or pass --check to verify an existing libs/ directory.
+
+Examples:
+  python tools/fetch-libs.py            # download only missing or hash-mismatched jars
+  python tools/fetch-libs.py --check    # verify libs/ without network access
+  HTTPS_PROXY=http://127.0.0.1:7890 python tools/fetch-libs.py
+
+Standard library only; respects HTTPS_PROXY / https_proxy environment variables.
+"""
+import argparse
+import concurrent.futures
+import hashlib
+import http.client
+import os
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from pathlib import Path
+
+# (project_id, version_id, expected_filename, sha1, size_in_bytes)
+# All entries match the exact jar files verified for MC 26.3 (Fabric).
+ARTIFACTS = [
+    ("nvQzSEkH", "71CTWqdE", "Jade-mc26.3-Fabric-26.3.5.jar", "da61413c586c8918c14e2bbfdc808ce2d56ea9df", 1092685),
+    ("u6dRKJwZ", "E9rh5OqA", "jei-26.3-fabric-31.25.0.136.jar", "bc34a2c2046c4d58fbb5637a1abd9968567cdd79", 7158502),
+    ("7tEfOcA7", "MzGKWwYI", "mezz_config-26.3-fabric-0.7.6.jar", "c0cc9fa308b3fe243c8d6b60a4ab7ed74f86a184", 390536),
+    ("BOHUKqOz", "xqPWqfQf", "mezz_config_gui-26.3-fabric-mc26.3-0.6.6.jar", "27a3f062767a2ed6e4b3581928e4678dac32c528", 803415),
+    ("TfSvU3a3", "fszSA6dU", "pf-emi-3.0.0+26.3+fabric.jar", "299045ff41717c41f6a7c98654a3ad0bc7f258a4", 1223311),
+    ("6AQIaxuO", "egNmrjRn", "wthit-26.3-fabric-21.1.0.jar", "5cf371f2491aa1aa6accfcf24fd309729788e667", 921987),
+    ("ftdbN0KK", "1Gg68vyY", "badpackets-fabric-0.12.3.jar", "0275e9842f60e844e3f6d845fa17f0b2034ef7aa", 54465),
+    ("gu7yAYhd", "6Vr5Iwam", "cc-tweaked-26.3-fabric-1.122.0.jar", "a54fade9a1dba9ba6fd38a540cb38a49b54195bd", 3121475),
+    ("XaT8sLP6", "lVR1OKgV", "trinkets-4.2.1+26.3.jar", "134fa691e3afac2236bd72e8a07ebfeabaacd531", 663821),
+]
+
+USER_AGENT = "mekanism-fabric-port-fetch-libs/1.0 (+https://github.com/QGuo-ovo/mekanism-fabric-26.3)"
+
+
+def artifact_url(project_id, version_id, filename):
+    return "https://cdn.modrinth.com/data/{}/versions/{}/{}".format(
+        project_id, version_id, urllib.parse.quote(filename)
+    )
+
+
+def file_ok(path, expected_sha1, expected_size):
+    if not path.is_file():
+        return False, "missing"
+    size = path.stat().st_size
+    if size != expected_size:
+        return False, "size {} != {}".format(size, expected_size)
+    h = hashlib.sha1()
+    with path.open("rb") as f:
+        for chunk in iter(lambda: f.read(1024 * 256), b""):
+            h.update(chunk)
+    if h.hexdigest() != expected_sha1:
+        return False, "sha1 mismatch"
+    return True, "ok"
+
+
+def download_one(artifact, target_dir, retries, timeout):
+    project_id, version_id, filename, expected_sha1, expected_size = artifact
+    target = target_dir / filename
+    ok, reason = file_ok(target, expected_sha1, expected_size)
+    if ok:
+        return True, filename, "already present (sha1 verified)"
+
+    url = artifact_url(project_id, version_id, filename)
+    part = target_dir / (filename + ".part")
+    last_error = None
+    for attempt in range(1, retries + 1):
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+            h = hashlib.sha1()
+            written = 0
+            with urllib.request.urlopen(req, timeout=timeout) as resp, part.open("wb") as out:
+                while True:
+                    chunk = resp.read(1024 * 128)
+                    if not chunk:
+                        break
+                    out.write(chunk)
+                    h.update(chunk)
+                    written += len(chunk)
+            if written != expected_size:
+                raise IOError("incomplete download: {} != {} bytes".format(written, expected_size))
+            if h.hexdigest() != expected_sha1:
+                raise IOError("sha1 mismatch after download: {}".format(h.hexdigest()))
+            os.replace(str(part), str(target))
+            return True, filename, "downloaded {} bytes (sha1 verified)".format(written)
+        except (urllib.error.URLError, OSError, IOError, http.client.HTTPException, TimeoutError) as exc:
+            last_error = exc
+            try:
+                if part.exists():
+                    part.unlink()
+            except OSError:
+                pass
+            if attempt < retries:
+                time.sleep(min(2 ** attempt, 15))
+    return False, filename, "FAILED after {} attempts: {}".format(retries, last_error)
+
+
+def main():
+    default_dir = Path(__file__).resolve().parent.parent / "libs"
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--dir", type=Path, default=default_dir, help="target libs directory (default: <repo>/libs)")
+    parser.add_argument("--check", action="store_true", help="verify existing files only, do not download")
+    parser.add_argument("--retries", type=int, default=5, help="download attempts per file (default: 5)")
+    parser.add_argument("--timeout", type=float, default=120.0, help="per-connection timeout seconds (default: 120)")
+    parser.add_argument("--jobs", type=int, default=4, help="parallel downloads (default: 4)")
+    args = parser.parse_args()
+
+    target_dir = args.dir.resolve()
+    target_dir.mkdir(parents=True, exist_ok=True)
+    failures = 0
+
+    if args.check:
+        for artifact in ARTIFACTS:
+            ok, reason = file_ok(target_dir / artifact[2], artifact[3], artifact[4])
+            print("[{}] {} ({})".format("OK" if ok else "FAIL", artifact[2], reason), flush=True)
+            if not ok:
+                failures += 1
+    else:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, args.jobs)) as pool:
+            futures = [pool.submit(download_one, a, target_dir, max(1, args.retries), args.timeout) for a in ARTIFACTS]
+            for fut in futures:
+                try:
+                    ok, name, msg = fut.result()
+                except Exception as exc:  # never let one worker abort the summary
+                    ok, name, msg = False, "<worker>", "unexpected error: {!r}".format(exc)
+                print("[{}] {}: {}".format("OK" if ok else "FAIL", name, msg), flush=True)
+                if not ok:
+                    failures += 1
+
+    if failures:
+        print("fetch-libs: {} of {} files failed verification/download.".format(failures, len(ARTIFACTS)), file=sys.stderr)
+        return 1
+    print("fetch-libs: all {} compileOnly jars verified in {}".format(len(ARTIFACTS), target_dir), flush=True)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

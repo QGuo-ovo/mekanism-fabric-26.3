@@ -24,7 +24,10 @@ python3 -I tools/port.py --upstream /path/to/Mekanism/checkout --out ported/java
 `/path/to/Mekanism/checkout` is the `mekanism` folder of upstream's `26.3` branch (the one containing `src/api` and `src/main`). A summary of the NeoForge classes that
 are still imported is written to `build/port-report.md` (not committed). Always change `rewrites.json` or `tools/overrides`, then regenerate; never edit `ported/java`.
 
-Resources are regenerated with `tools/sync-resources.sh <upstream checkout>`.
+`tools/port.py` writes LF (`\n`) line endings on all platforms and defaults `--out` to `ported/java`. Literal patches support an optional `"count"` key in `tools/rewrites.json`,
+and `--strict` exits non-zero on any missed patch or `count` mismatch. **Caution:** upstream's `26.3` branch moves over time and the committed `ported/java` also contains later
+targeted fixes (integrations, mixins, compat); do not overwrite committed `ported/java` from a newer upstream tip without first generating into a scratch `--out` directory and
+reviewing the diff. See `docs/BUILDING.md` for full build, `compileOnly` dependency and offline/proxy instructions (the root `README.md` is a short author notice).
 
 ## Compat layer
 

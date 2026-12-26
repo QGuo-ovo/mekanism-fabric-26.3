@@ -51,10 +51,16 @@ def apply_patches(rel, text, patches, missed):
     for patch in patches:
         if patch["file"] != rel:
             continue
-        if patch["find"] not in text:
-            missed.append(f"{rel}: {patch['find'][:60]!r}")
+        find = patch["find"]
+        occurrences = text.count(find)
+        if occurrences == 0:
+            missed.append(f"{rel}: {patch['find'][:60]!r} (not found)")
             continue
-        text = text.replace(patch["find"], patch["replace"])
+        expected = patch.get("count")
+        if expected is not None and occurrences != expected:
+            missed.append(f"{rel}: {patch['find'][:60]!r} (expected {expected} matches, found {occurrences})")
+            continue
+        text = text.replace(find, patch["replace"])
     return text
 
 
@@ -154,7 +160,7 @@ def write_report(path, total, clean, per_file_remaining, class_imports, class_fi
     for cls, count in class_imports.most_common():
         lines.append(f"| `{cls}` | {count} | {len(class_files[cls])} |")
     Path(path).parent.mkdir(parents=True, exist_ok=True)
-    Path(path).write_text("\n".join(lines) + "\n", encoding="utf-8")
+    Path(path).write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
 
 
 def main():
@@ -165,6 +171,7 @@ def main():
     ap.add_argument("--rules", default=str(HERE / "rewrites.json"))
     ap.add_argument("--report", default=str(ROOT / "build" / "port-report.md"))
     ap.add_argument("--report-only", action="store_true", help="do not write ported sources, only the report")
+    ap.add_argument("--strict", action="store_true", help="exit non-zero if any literal patch misses or count mismatches")
     args = ap.parse_args()
 
     rules = load_rules(args.rules)
@@ -201,7 +208,7 @@ def main():
             if not args.report_only:
                 dest = out_root / rel
                 dest.parent.mkdir(parents=True, exist_ok=True)
-                dest.write_text(new_text, encoding="utf-8")
+                dest.write_text(new_text, encoding="utf-8", newline="\n")
 
     # hand-written replacements win over generated files
     overrides = HERE / "overrides" / "java"
@@ -209,7 +216,7 @@ def main():
         for ov in sorted(overrides.rglob("*.java")):
             dest = out_root / ov.relative_to(overrides)
             dest.parent.mkdir(parents=True, exist_ok=True)
-            dest.write_text(ov.read_text(encoding="utf-8"), encoding="utf-8")
+            dest.write_text(ov.read_text(encoding="utf-8"), encoding="utf-8", newline="\n")
 
     for remaining in per_file_remaining.values():
         for cls in remaining:
@@ -221,6 +228,8 @@ def main():
     print(f"Rewrote {sum(rewritten_total.values())} imports; {len(clean_files)} files have no NeoForge imports left.")
     for miss in missed_patches:
         print(f"WARNING: patch did not apply: {miss}")
+    if missed_patches and args.strict:
+        sys.exit(f"port.py --strict: {len(missed_patches)} patch(es) did not apply cleanly")
     print(f"Report: {args.report}")
 
 

@@ -56,30 +56,30 @@ def robit_item_model(root):
     tex = root / "textures" / "entity" / "robit" / "robit.png"
     out = models / "item" / "robit_placeholder.json"
     if not src.exists() or not tex.exists():
-        out.write_text(json.dumps({"parent": "minecraft:item/generated", "textures": {"layer0": "mekanism:item/robit_particle"}}, indent=2) + "\n")
+        out.write_text(json.dumps({"parent": "minecraft:item/generated", "textures": {"layer0": "mekanism:item/robit_particle"}}, indent=2) + "\n", encoding="utf-8", newline="\n")
         return
     #Entity textures are not in the items atlas, so copy the skin next to the item textures
     (root / "textures" / "item").mkdir(parents=True, exist_ok=True)
     shutil.copyfile(tex, root / "textures" / "item" / "robit_model.png")
-    model = json.loads(src.read_text())
+    model = json.loads(src.read_text(encoding="utf-8"))
     display = {}
     tr = models / "item" / "robit_transforms.json"
     if tr.exists():
-        display = json.loads(tr.read_text()).get("display", {})
+        display = json.loads(tr.read_text(encoding="utf-8")).get("display", {})
     out.write_text(json.dumps({
         "textures": {"robit": "mekanism:item/robit_model", "particle": "mekanism:item/robit_particle"},
         "elements": model["elements"],
         "display": display,
-    }, indent=2) + "\n")
+    }, indent=2) + "\n", encoding="utf-8", newline="\n")
 
 if NS == "mekanism":
     robit_item_model(root)
 for sub, fn in (("blockstates", blockstate), ("items", item)):
     for p in (root / sub).rglob("*.json"):
-        d = json.loads(p.read_text())
+        d = json.loads(p.read_text(encoding="utf-8"))
         c = fn(json.loads(json.dumps(d)))
         if c != d:
-            p.write_text(json.dumps(c, indent=2) + "\n"); n += 1
+            p.write_text(json.dumps(c, indent=2) + "\n", encoding="utf-8", newline="\n"); n += 1
 print("converted", n)
 
 # Component items (module/upgrade): one model per data component value, chosen by a vanilla select on the component
@@ -91,15 +91,15 @@ def component_items(root):
         modeldir.mkdir(parents=True, exist_ok=True)
         cases = []
         if item == "module":
-            (modeldir / "generic_unit.json").write_text(json.dumps({"parent": "minecraft:item/generated", "textures": {"layer0": "mekanism:item/module/generic_unit"}}, indent=2) + "\n")
+            (modeldir / "generic_unit.json").write_text(json.dumps({"parent": "minecraft:item/generated", "textures": {"layer0": "mekanism:item/module/generic_unit"}}, indent=2) + "\n", encoding="utf-8", newline="\n")
         for n in names:
             if n == "generic_unit":
                 continue  # texture only (fallback), not a registered key
-            (modeldir / (n + ".json")).write_text(json.dumps({"parent": "minecraft:item/generated", "textures": {"layer0": f"mekanism:item/{texdir}/{n}"}}, indent=2) + "\n")
+            (modeldir / (n + ".json")).write_text(json.dumps({"parent": "minecraft:item/generated", "textures": {"layer0": f"mekanism:item/{texdir}/{n}"}}, indent=2) + "\n", encoding="utf-8", newline="\n")
             cases.append({"when": f"mekanism:{n}", "model": {"type": "minecraft:model", "model": f"mekanism:item/{texdir}/{n}"}})
         (root / "items" / (item + ".json")).write_text(json.dumps({"model": {
             "type": "minecraft:select", "property": "minecraft:component", "component": component, "cases": cases,
-            "fallback": {"type": "minecraft:model", "model": f"mekanism:item/{texdir}/generic_unit" if item == "module" else f"mekanism:item/{item}"}}}, indent=2) + "\n")
+            "fallback": {"type": "minecraft:model", "model": f"mekanism:item/{texdir}/generic_unit" if item == "module" else f"mekanism:item/{item}"}}}, indent=2) + "\n", encoding="utf-8", newline="\n")
 
 if NS == "mekanism":
     component_items(root)
@@ -150,12 +150,12 @@ def bucket_items(root):
         color = BUCKET_COLORS.get(name)
         if color is None:
             continue
-        d = json.loads(p.read_text())
+        d = json.loads(p.read_text(encoding="utf-8"))
         if not d.get("model", {}).get("model", "").endswith(("item/bucket", "item/bucket_fluid", f"item/{p.stem}")):
             continue
         bake_bucket(color, name in BUCKET_EMISSIVE).save(texdir / f"{p.stem}.png")
-        (modeldir / f"{p.stem}.json").write_text(json.dumps({"parent": "minecraft:item/generated", "textures": {"layer0": f"{NS}:item/{p.stem}"}}, indent=2) + "\n")
-        p.write_text(json.dumps({"model": {"type": "minecraft:model", "model": f"{NS}:item/{p.stem}"}}, indent=2) + "\n")
+        (modeldir / f"{p.stem}.json").write_text(json.dumps({"parent": "minecraft:item/generated", "textures": {"layer0": f"{NS}:item/{p.stem}"}}, indent=2) + "\n", encoding="utf-8", newline="\n")
+        p.write_text(json.dumps({"model": {"type": "minecraft:model", "model": f"{NS}:item/{p.stem}"}}, indent=2) + "\n", encoding="utf-8", newline="\n")
         done += 1
     print("buckets", done)
 
@@ -169,15 +169,15 @@ def foreign_module_cases(root):
     tex = root / "textures" / "item" / "module"
     if NS == "mekanism" or not module_item.exists() or not tex.is_dir():
         return
-    model = json.loads(module_item.read_text())
+    model = json.loads(module_item.read_text(encoding="utf-8"))
     cases = [c for c in model["model"]["cases"] if not c["when"].startswith(NS + ":")]
     modeldir = root / "models" / "item" / "module"
     modeldir.mkdir(parents=True, exist_ok=True)
     for p in sorted(tex.glob("*.png")):
-        (modeldir / (p.stem + ".json")).write_text(json.dumps({"parent": "minecraft:item/generated", "textures": {"layer0": f"{NS}:item/module/{p.stem}"}}, indent=2) + "\n")
+        (modeldir / (p.stem + ".json")).write_text(json.dumps({"parent": "minecraft:item/generated", "textures": {"layer0": f"{NS}:item/module/{p.stem}"}}, indent=2) + "\n", encoding="utf-8", newline="\n")
         cases.append({"when": f"{NS}:{p.stem}", "model": {"type": "minecraft:model", "model": f"{NS}:item/module/{p.stem}"}})
     model["model"]["cases"] = cases
-    module_item.write_text(json.dumps(model, indent=2) + "\n")
+    module_item.write_text(json.dumps(model, indent=2) + "\n", encoding="utf-8", newline="\n")
     print("module cases", NS, len(cases))
 
 foreign_module_cases(root)

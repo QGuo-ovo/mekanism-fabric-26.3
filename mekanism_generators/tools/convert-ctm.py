@@ -324,7 +324,7 @@ def build(layers, particle, mask):
 def write_model(name, data):
     f = models / "ctm" / (name + ".json")
     f.parent.mkdir(parents=True, exist_ok=True)
-    f.write_text(json.dumps(data, separators=(",", ":")) + "\n", encoding="utf-8")
+    f.write_text(json.dumps(data, separators=(",", ":")) + "\n", encoding="utf-8", newline="\n")
 
 
 def generate(path):
@@ -419,10 +419,10 @@ def main():
             for mask in range(64):
                 key = ",".join(["%s=%s" % kv for kv in props.items()] + ["%s=%s" % (PROP[d], "true" if mask >> i & 1 else "false") for i, d in enumerate(DIRS)])
                 out[key] = {"model": cache[path](mask)}
-        (root / "blockstates" / (block + ".json")).write_text(json.dumps({"variants": out}, separators=(",", ":")) + "\n", encoding="utf-8")
+        (root / "blockstates" / (block + ".json")).write_text(json.dumps({"variants": out}, separators=(",", ":")) + "\n", encoding="utf-8", newline="\n")
         total += len(out)
     (root / "ctm_specs.json").write_text(json.dumps({"version": 1, "views": views_json(), "mask_tiles": mask_table(), "blocks": specs}, separators=(",", ":")) + "\n",
-                                         encoding="utf-8")
+                                         encoding="utf-8", newline="\n")
     print("convert-ctm: %d blocks, %d models, %d blockstate variants" % (len(BLOCKS), sum(1 for _ in (models / "ctm").rglob("*.json")), total))
 
 

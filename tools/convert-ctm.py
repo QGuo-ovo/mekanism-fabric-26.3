@@ -302,7 +302,7 @@ def controller_layers(front, active):
 def write_model(mid, data):
     f = models / "ctm" / (mid + ".json")
     f.parent.mkdir(parents=True, exist_ok=True)
-    f.write_text(json.dumps(data, separators=(",", ":")) + "\n", encoding="utf-8")
+    f.write_text(json.dumps(data, separators=(",", ":")) + "\n", encoding="utf-8", newline="\n")
 
 
 def generate(path, kind=None):
@@ -401,10 +401,10 @@ def main():
                     out[key] = {"model": fns[0][0](mask)}
                 else:
                     out[key] = [{"model": fn(mask), "weight": w} for fn, w in fns]
-        (root / "blockstates" / (block + ".json")).write_text(json.dumps({"variants": out}, separators=(",", ":")) + "\n", encoding="utf-8")
+        (root / "blockstates" / (block + ".json")).write_text(json.dumps({"variants": out}, separators=(",", ":")) + "\n", encoding="utf-8", newline="\n")
         total += len(out)
     (root / "ctm_specs.json").write_text(json.dumps({"version": 1, "views": views_json(), "mask_tiles": mask_table(), "blocks": specs}, separators=(",", ":")) + "\n",
-                                         encoding="utf-8")
+                                         encoding="utf-8", newline="\n")
     print("convert-ctm: %d blocks, %d models, %d blockstate variants" % (len(BLOCKS), sum(1 for _ in (models / "ctm").rglob("*.json")), total))
 
 

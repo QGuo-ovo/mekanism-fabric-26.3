@@ -24,5 +24,5 @@ for tools files) and `tools/overrides/java`. `sync-tools.sh` copies and converts
 
 ## Known limits
 
-- Recipe viewer integrations (JEI/EMI) of the tools module are not ported.
-- `FinalizeSpawnEvent` (special mob spawning with Mekanism armor/tools) is not posted by the compat layer; see `build/port-report.md`.
+- Recipe viewer integration: JEI is ported (`ToolsJEI` via `jei_mod_plugin` entrypoint; upstream Tools' JEI plugin mainly adds aliases). Upstream Mekanism Tools has no EMI plugin, so none is registered.
+- `FinalizeSpawnEvent` (special mob spawning with Mekanism armor/tools) IS posted by the compat layer: `src/main/java/.../mixin/FinalizeSpawnMixin.java` injects `Mob.finalizeSpawn` and posts `new FinalizeSpawnEvent(...)` to `NeoForge.EVENT_BUS`.

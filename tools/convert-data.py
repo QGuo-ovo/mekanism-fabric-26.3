@@ -19,11 +19,11 @@ def conv(o):
 
 n = 0
 for p in pathlib.Path(sys.argv[1]).rglob("*.json"):
-    s = p.read_text()
+    s = p.read_text(encoding="utf-8")
     if "neoforge:" not in s:
         continue
     d = json.loads(s)
     c = conv(d)
     if c != d:
-        p.write_text(json.dumps(c, indent=2) + "\n"); n += 1
+        p.write_text(json.dumps(c, indent=2) + "\n", encoding="utf-8", newline="\n"); n += 1
 print("converted", n)

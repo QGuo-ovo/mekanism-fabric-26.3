@@ -3,7 +3,7 @@
 Port Mekanism (NeoForge) sources into Fabric-ready sources.
 
 What it does
-  1. Copies the upstream Java sources into an output folder (default: build/ported/java).
+  1. Copies the upstream Java sources into an output folder (default: ported/java).
   2. Rewrites NeoForge imports to the compat-layer classes listed in tools/rewrites.json.
   3. Writes a gap report (build/port-report.md) listing every NeoForge class that is still imported,
      how often, and how many files are already free of NeoForge imports.
@@ -12,14 +12,14 @@ It never modifies the upstream checkout, and it is safe to re-run whenever upstr
 
 Usage
   python tools/port.py --upstream /path/to/Mekanism
-  python tools/port.py --src /path/to/src/api/java --src /path/to/src/main/java --out build/ported/java
+  python tools/port.py --src /path/to/src/api/java --src /path/to/src/main/java --out ported/java
   python tools/port.py --upstream /path/to/Mekanism --report-only
   python tools/port.py --upstream /path/to/Mekanism --modules api --out /tmp/scratch/java --report /tmp/scratch/report.md
 
 Modules (source roots below --upstream, both share the output tree; packages never collide):
   api         src/api/java         mekanism.api.*
   main        src/main/java        mekanism.common.*, mekanism.client.*
---modules selects a subset (default: both). Mekanism: Generators is a separate mod project (mekanism_generators_fabric_26_3).
+--modules selects a subset (default: both). Mekanism: Generators lives in the mekanism_generators/ subproject of this repository.
 """
 import argparse
 import json
@@ -56,10 +56,16 @@ def apply_patches(rel, text, patches, missed):
     for patch in patches:
         if patch["file"] != rel:
             continue
-        if patch["find"] not in text:
-            missed.append(f"{rel}: {patch['find'][:60]!r}")
+        find = patch["find"]
+        occurrences = text.count(find)
+        if occurrences == 0:
+            missed.append(f"{rel}: {patch['find'][:60]!r} (not found)")
             continue
-        text = text.replace(patch["find"], patch["replace"])
+        expected = patch.get("count")
+        if expected is not None and occurrences != expected:
+            missed.append(f"{rel}: {patch['find'][:60]!r} (expected {expected} matches, found {occurrences})")
+            continue
+        text = text.replace(find, patch["replace"])
     return text
 
 
@@ -167,7 +173,7 @@ def write_report(path, total, clean, per_file_remaining, class_imports, class_fi
     for cls, count in class_imports.most_common():
         lines.append(f"| `{cls}` | {count} | {len(class_files[cls])} |")
     Path(path).parent.mkdir(parents=True, exist_ok=True)
-    Path(path).write_text("\n".join(lines) + "\n", encoding="utf-8")
+    Path(path).write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
 
 
 def main():
@@ -175,10 +181,11 @@ def main():
     ap.add_argument("--upstream", help="Mekanism checkout root (uses src/api/java and src/main/java)")
     ap.add_argument("--modules", default="api,main", help="comma separated modules below --upstream (default: api,main)")
     ap.add_argument("--src", action="append", default=[], help="extra/explicit source root (repeatable)")
-    ap.add_argument("--out", default=str(ROOT / "build" / "ported" / "java"))
+    ap.add_argument("--out", default=str(ROOT / "ported" / "java"))
     ap.add_argument("--rules", default=str(HERE / "rewrites.json"))
     ap.add_argument("--report", default=str(ROOT / "build" / "port-report.md"))
     ap.add_argument("--report-only", action="store_true", help="do not write ported sources, only the report")
+    ap.add_argument("--strict", action="store_true", help="exit non-zero if any literal patch misses or count mismatches")
     args = ap.parse_args()
 
     rules = load_rules(args.rules)
@@ -213,7 +220,7 @@ def main():
             if not args.report_only:
                 dest = out_root / rel
                 dest.parent.mkdir(parents=True, exist_ok=True)
-                dest.write_text(new_text, encoding="utf-8")
+                dest.write_text(new_text, encoding="utf-8", newline="\n")
 
     # hand-written replacements (stubs etc.) win over generated files
     overrides = HERE / "overrides" / "java"
@@ -221,7 +228,7 @@ def main():
         for ov in sorted(overrides.rglob("*.java")):
             dest = out_root / ov.relative_to(overrides)
             dest.parent.mkdir(parents=True, exist_ok=True)
-            dest.write_text(ov.read_text(encoding="utf-8"), encoding="utf-8")
+            dest.write_text(ov.read_text(encoding="utf-8"), encoding="utf-8", newline="\n")
 
     # import-line counts (not file counts) per class, for ranking
     for remaining in per_file_remaining.values():
@@ -231,12 +238,14 @@ def main():
     write_report(args.report, total, len(clean_files), per_file_remaining, class_imports, class_files,
                  rewritten_total, roots, module_files)
     if not args.report_only:
-        (out_root.parent / "clean-files.txt").write_text("\n".join(sorted(clean_files)) + "\n", encoding="utf-8")
+        (Path(args.report).parent / "clean-files.txt").write_text("\n".join(sorted(clean_files)) + "\n", encoding="utf-8", newline="\n")
 
     print(f"Processed {total} files from {len(roots)} root(s) .")
     print(f"Rewrote {sum(rewritten_total.values())} imports; {len(clean_files)} files have no NeoForge imports left.")
     for miss in missed_patches:
         print(f"WARNING: patch did not apply: {miss}")
+    if missed_patches and args.strict:
+        sys.exit(f"port.py --strict: {len(missed_patches)} patch(es) did not apply cleanly")
     print(f"Report: {args.report}")
     if not args.report_only:
         print(f"Ported sources: {out_root}")

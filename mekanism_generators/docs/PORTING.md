@@ -30,6 +30,6 @@ See `generators-ctm-notes.md`. They need the base jar that has the addon CTM API
 
 ## Known limits
 
-- Recipe viewer integrations (JEI/EMI) are not ported.
+- Recipe viewer integrations are ported: `GeneratorsJEI` (`jei_mod_plugin` entrypoint) and `GeneratorsEmi` (`emi` entrypoint, tested against the pf-emi fork). Hosts are optional at runtime (JEI requires MezzConfig).
 - The wind generator mast and blades are drawn by a block entity renderer through the base OBJ support (no crumbling overlay, no ambient occlusion).
 - Generator output numbers follow upstream's 26.3 branch, which differs from the 1.21 release.

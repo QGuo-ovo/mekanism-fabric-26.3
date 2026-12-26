@@ -1,10 +1,12 @@
-# Automatically build the project and run any configured tests for every push
-# and submitted pull request. This can help catch issues that only occur on
-# certain platforms or Java versions, and provides a first line of defence
-# against bad commits.
+# Build Mekanism core, Generators and Tools on every push and pull request.
+# No pre-existing libs/*.jar are required: build.gradle resolves any missing
+# optional compileOnly integration API from Modrinth Maven by exact version ID.
 
 name: build
 on: [pull_request, push]
+
+permissions:
+  contents: read
 
 jobs:
   build:
@@ -19,12 +21,29 @@ jobs:
         with:
           java-version: '25'
           distribution: 'microsoft'
-      - name: make gradle wrapper executable
-        run: chmod +x ./gradlew
-      - name: build
-        run: ./gradlew build
+      - name: make gradle wrappers executable
+        run: chmod +x ./gradlew ./mekanism_generators/gradlew ./mekanism_tools/gradlew
+      - name: fetch compileOnly integration jars (sha1 verified)
+        run: python3 tools/fetch-libs.py
+      - name: build core
+        run: ./gradlew build --stacktrace -Dorg.gradle.internal.http.connectionTimeout=60000 -Dorg.gradle.internal.http.socketTimeout=60000
+      - name: build addons against core jar
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p mekanism_generators/libs mekanism_tools/libs
+          cp build/libs/mekanism-1.0.0.jar mekanism_generators/libs/mekanism-1.0.0.jar
+          cp build/libs/mekanism-1.0.0.jar mekanism_tools/libs/mekanism-1.0.0.jar
+          (cd mekanism_generators && ./gradlew build --stacktrace -Dorg.gradle.internal.http.connectionTimeout=60000 -Dorg.gradle.internal.http.socketTimeout=60000)
+          (cd mekanism_tools && ./gradlew build --stacktrace -Dorg.gradle.internal.http.connectionTimeout=60000 -Dorg.gradle.internal.http.socketTimeout=60000)
+      - name: collect release jars
+        run: |
+          mkdir -p build/artifacts
+          cp build/libs/mekanism-1.0.0.jar build/artifacts/
+          cp mekanism_generators/build/libs/mekanismgenerators-1.0.0.jar build/artifacts/
+          cp mekanism_tools/build/libs/mekanismtools-1.0.0.jar build/artifacts/
       - name: capture build artifacts
         uses: actions/upload-artifact@v7
         with:
-          name: Artifacts
-          path: build/libs/
+          name: mekanism-fabric-26.3
+          path: build/artifacts/

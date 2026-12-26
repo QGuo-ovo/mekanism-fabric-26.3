@@ -15,6 +15,7 @@
 #
 # Usage: tools/sync-generators.sh <upstream checkout> <base mekanism fabric project>
 set -euo pipefail
+PY="$(command -v python3 || command -v python)"
 M="$1"; BASE="$2"; T="$(cd "$(dirname "$0")" && pwd)"; R="$T/../src/main/resources"
 BASE_ASSETS="$BASE/src/main/resources/assets/mekanism"
 [ -d "$BASE_ASSETS" ] || { echo "base project assets not found: $BASE_ASSETS" >&2; exit 1; }
@@ -22,15 +23,15 @@ mkdir -p "$R/assets/mekanismgenerators" "$R/data"
 cp -r "$M/src/generators/resources/assets/mekanismgenerators/." "$R/assets/mekanismgenerators/"
 cp -r "$M/src/datagen/generated/mekanismgenerators/assets/." "$R/assets/"
 cp -r "$M/src/datagen/generated/mekanismgenerators/data/." "$R/data/"
-python3 -I "$T/convert-data.py" "$R/data"
-S="$(mktemp -d)"
+"$PY" -I "$T/convert-data.py" "$R/data"
+S="$(mktemp -d "$T/.sync-tools-tmp.XXXXXX")"
 trap 'rm -rf "$S"' EXIT
 mkdir -p "$S/assets"
 cp -r "$BASE_ASSETS" "$S/assets/mekanism"
 cp -r "$R/assets/mekanismgenerators" "$S/assets/mekanismgenerators"
-python3 -I "$T/convert-assets.py" "$S/assets/mekanismgenerators"
-python3 -I "$T/convert-models.py" "$S/assets/mekanismgenerators"
-python3 -I "$T/convert-ctm.py" "$S/assets/mekanismgenerators"
+"$PY" -I "$T/convert-assets.py" "$S/assets/mekanismgenerators"
+"$PY" -I "$T/convert-models.py" "$S/assets/mekanismgenerators"
+"$PY" -I "$T/convert-ctm.py" "$S/assets/mekanismgenerators"
 rm -rf "$R/assets/mekanismgenerators/models/block/ctm"
 cp -r "$S/assets/mekanismgenerators/." "$R/assets/mekanismgenerators/"
-python3 -I "$T/convert-module-item.py" "$BASE_ASSETS/items/module.json" "$R/assets/mekanismgenerators" "$R/assets/mekanism/items/module.json"
+"$PY" -I "$T/convert-module-item.py" "$BASE_ASSETS/items/module.json" "$R/assets/mekanismgenerators" "$R/assets/mekanism/items/module.json"
