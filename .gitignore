@@ -60,3 +60,6 @@ api-dump.txt
 
 HANDOFF.md
 .workbuddy-ai/
+tools/__pycache__/
+libs/*.jar
+/logs/

@@ -24,6 +24,9 @@
     ],
     "mekanism_addon_client": [
       "io.github.joelyeen.mekanismtools.client.ToolsClientAddon"
+    ],
+    "jei_mod_plugin": [
+      "mekanism.tools.client.recipe_viewer.jei.ToolsJEI"
     ]
   },
   "accessWidener": "mekanismtools.accesswidener",

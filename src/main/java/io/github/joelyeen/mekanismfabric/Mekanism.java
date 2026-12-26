@@ -31,6 +31,9 @@ public class Mekanism implements ModInitializer {
 		io.github.joelyeen.mekanismfabric.compat.config.ConfigSync.init();
 		io.github.joelyeen.mekanismfabric.compat.network.ConfigurationTaskBridge.init();
 		io.github.joelyeen.mekanismfabric.compat.network.MenuDataPayload.register();
+		io.github.joelyeen.mekanismfabric.compat.network.EntitySpawnDataSync.init();
+		io.github.joelyeen.mekanismfabric.compat.network.LookingAtSync.init();
+		io.github.joelyeen.mekanismfabric.compat.integration.computer.ComputerCraftCompat.init();
 		io.github.joelyeen.mekanismfabric.compat.datamaps.DataMapLoader.init();
 		io.github.joelyeen.mekanismfabric.compat.bus.AutoSubscribers.registerAll();
 		//The upstream mod constructor adds its listeners to the mod bus, so it has to run before registration is fired

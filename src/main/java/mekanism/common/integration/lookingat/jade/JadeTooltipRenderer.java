@@ -16,6 +16,7 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.util.CommonColors;
 import org.jspecify.annotations.Nullable;
 import snownee.jade.api.Accessor;
+import snownee.jade.api.BlockAccessor;
 import snownee.jade.api.IComponentProvider;
 import snownee.jade.api.ITooltip;
 import snownee.jade.api.config.IPluginConfig;
@@ -37,13 +38,20 @@ public class JadeTooltipRenderer<ACCESSOR extends Accessor<?>> implements ICompo
 
     @Override
     public void appendTooltip(ITooltip tooltip, ACCESSOR accessor, IPluginConfig config) {
+        List<ILookingAtElement> elements = null;
         Tag tag = accessor.getServerData().get(SerializationConstants.MEK_DATA);
         if (tag != null) {
             Optional<List<ILookingAtElement>> optionalElements = accessor.decodeFromNbt(LookingAtElementType.ELEMENT_LIST_STREAM_CODEC, tag);
-            //noinspection OptionalIsPresent - Capturing lambda
-            if (optionalElements.isPresent()) {
-                appendElements(tooltip, config, optionalElements.get());
+            if (optionalElements.isPresent() && !optionalElements.get().isEmpty()) {
+                elements = optionalElements.get();
             }
+        }
+        if (elements == null && accessor instanceof BlockAccessor blockAccessor) {
+            // Fallback through Mekanism's own payload so FE/fluid/chemical show even when the server does not have Jade installed
+            elements = io.github.joelyeen.mekanismfabric.compat.network.LookingAtClientSync.getOrRequest(blockAccessor.getPosition());
+        }
+        if (elements != null) {
+            appendElements(tooltip, config, elements);
         }
     }
 

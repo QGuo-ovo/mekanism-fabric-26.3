@@ -30,6 +30,12 @@
     ],
     "mekanism_addon_client": [
       "io.github.joelyeen.mekanismgenerators.client.GeneratorsClientAddon"
+    ],
+    "jei_mod_plugin": [
+      "mekanism.generators.client.recipe_viewer.jei.GeneratorsJEI"
+    ],
+    "emi": [
+      "mekanism.generators.client.recipe_viewer.emi.GeneratorsEmi"
     ]
   },
   "accessWidener": "mekanismgenerators.accesswidener",

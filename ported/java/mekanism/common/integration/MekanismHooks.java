@@ -10,6 +10,7 @@ import mekanism.common.recipe.bin.BinInsertRecipe;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.LivingEntity;
 import io.github.joelyeen.mekanismfabric.compat.fml.InterModComms;
+import io.github.joelyeen.mekanismfabric.compat.integration.curios.CuriosCompatBridge;
 import io.github.joelyeen.mekanismfabric.compat.fml.ModList;
 import io.github.joelyeen.mekanismfabric.compat.fml.InterModEnqueueEvent;
 import io.github.joelyeen.mekanismfabric.compat.capabilities.EntityCapability;
@@ -81,7 +82,7 @@ public final class MekanismHooks {
         Predicate<String> loadedCheck = modList == null ? _ -> false : modList::isLoaded;
         computerCraft = new IntegrationInfo(CC_MOD_ID, loadedCheck);
         craftTweaker = new IntegrationInfo("crafttweaker", loadedCheck);
-        curios = new IntegrationInfo(CURIOS_MOD_ID, loadedCheck);
+        curios = new IntegrationInfo(CURIOS_MOD_ID, loadedCheck.test(CURIOS_MOD_ID) || loadedCheck.test("trinkets") || loadedCheck.test("trinkets_updated"));
         darkModeEverywhere = new IntegrationInfo("darkmodeeverywhere", loadedCheck);
         jei = new IntegrationInfo(JEI_MOD_ID, loadedCheck);
         emi = new IntegrationInfo(EMI_MOD_ID, loadedCheck);
@@ -97,7 +98,8 @@ public final class MekanismHooks {
 
     @Nullable
     public ResourceHandler<ItemResource> getCuriosInventory(LivingEntity entity) {
-        return entity.getCapability(curiosItemHandler);
+        ResourceHandler<ItemResource> curiosHandler = entity.getCapability(curiosItemHandler);
+        return curiosHandler != null ? curiosHandler : CuriosCompatBridge.getInventory(entity);
     }
 
     public void hookCommonSetup() {

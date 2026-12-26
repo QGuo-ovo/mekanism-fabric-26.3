@@ -1,0 +1,13 @@
+{
+  "replace": false,
+  "values": [
+    {
+      "required": false,
+      "id": "#trinkets:chest/back"
+    },
+    {
+      "required": false,
+      "id": "#trinkets:feet/shoes"
+    }
+  ]
+}

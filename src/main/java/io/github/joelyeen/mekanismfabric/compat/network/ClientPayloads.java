@@ -17,12 +17,15 @@ public final class ClientPayloads {
 
     public static void registerAll() {
         ClientPlayNetworking.registerGlobalReceiver(MenuDataPayload.TYPE, (payload, _) -> MenuDataPayload.handle(payload));
+        ClientPlayNetworking.registerGlobalReceiver(EntitySpawnDataSync.SpawnDataPayload.TYPE, (payload, context) ->
+              EntitySpawnDataSync.handleClient(payload, context.player().level()));
         ClientPlayNetworking.registerGlobalReceiver(io.github.joelyeen.mekanismfabric.compat.datamaps.DataMapSyncPayload.TYPE, (payload, context) ->
               io.github.joelyeen.mekanismfabric.compat.datamaps.DataMapLoader.handleClient(payload, context.client().getConnection().registryAccess(), context.client().hasSingleplayerServer()));
         ClientPlayNetworking.registerGlobalReceiver(io.github.joelyeen.mekanismfabric.compat.network.RecipeSync.RecipeSyncPayload.TYPE, (payload, context) ->
               io.github.joelyeen.mekanismfabric.compat.network.RecipeSync.handleClient(payload, context.client().getConnection().registryAccess(), context.client().hasSingleplayerServer()));
         ClientPlayNetworking.registerGlobalReceiver(io.github.joelyeen.mekanismfabric.compat.config.ConfigSyncPayload.TYPE, (payload, context) ->
               io.github.joelyeen.mekanismfabric.compat.config.ConfigSync.handleClient(payload, context.client().hasSingleplayerServer()));
+        io.github.joelyeen.mekanismfabric.compat.network.LookingAtClientSync.register();
         PayloadRegistrar.CLIENT_RECEIVERS.forEach(Runnable::run);
         PayloadRegistrar.CLIENT_RECEIVERS.clear();
     }

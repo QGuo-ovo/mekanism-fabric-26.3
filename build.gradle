@@ -32,7 +32,9 @@ dependencies {
 	implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
 
 	// Jade integration is optional: compile against the jar only, never bundled or required at runtime
-	compileOnly files('libs/Jade-mc26.3-Fabric-26.3.5.jar')
+	// Optional integration jars (Jade, JEI + MezzConfig, EMI, WTHIT, CC: Tweaked, Trinkets Updated + Yumi foundation).
+	// Compile-time only: never bundled into the jar and never required in fabric.mod.json depends.
+	compileOnly fileTree(dir: 'libs', include: ['*.jar'])
 }
 
 processResources {

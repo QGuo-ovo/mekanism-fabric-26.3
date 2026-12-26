@@ -1,6 +1,6 @@
 package mekanism.api.integration.emi;
 
-import io.github.joelyeen.mekanismfabric.compat.integration.emi.EmiStack;
+import dev.emi.emi.api.stack.EmiStack;
 import java.util.Optional;
 import mekanism.api.chemical.Chemical;
 import mekanism.api.chemical.ChemicalStack;

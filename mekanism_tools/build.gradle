@@ -52,6 +52,8 @@ dependencies {
 	} else {
 		implementation files(mekanismJar)
 	}
+	// Optional recipe-viewer compileOnly APIs from the core project libs/ (JEI, EMI, etc.)
+	compileOnly fileTree(dir: '../libs', include: ['*.jar'])
 }
 
 processResources {

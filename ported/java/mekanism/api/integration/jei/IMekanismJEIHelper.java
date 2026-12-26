@@ -1,8 +1,8 @@
 package mekanism.api.integration.jei;
 
 import mekanism.api.chemical.ChemicalStack;
-import io.github.joelyeen.mekanismfabric.compat.integration.jei.IIngredientHelper;
-import io.github.joelyeen.mekanismfabric.compat.integration.jei.IIngredientType;
+import mezz.jei.api.ingredients.IIngredientHelper;
+import mezz.jei.api.ingredients.IIngredientType;
 
 /// Helper for interacting with Mekanism's internals related to JEI. Get an instance via [mekanism.api.IMekanismAccess#jeiHelper()] after ensuring that JEI is loaded.
 public interface IMekanismJEIHelper {
