@@ -20,6 +20,7 @@ import argparse
 import concurrent.futures
 import hashlib
 import http.client
+import json
 import os
 import sys
 import time
@@ -28,27 +29,41 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-# (project_id, version_id, expected_filename, sha1, size_in_bytes)
-# All entries match the exact jar files verified for MC 26.3 (Fabric).
+# (project_id, version_id, url_filename, local_filename, sha1, size_in_bytes)
+# url_filename is the exact filename on the Modrinth CDN (pf-emi's CDN filename has no "pf-emi-" prefix);
+# local_filename is the pinned name saved under libs/ (matching build.gradle's per-jar lookup).
 ARTIFACTS = [
-    ("nvQzSEkH", "71CTWqdE", "Jade-mc26.3-Fabric-26.3.5.jar", "da61413c586c8918c14e2bbfdc808ce2d56ea9df", 1092685),
-    ("u6dRKJwZ", "E9rh5OqA", "jei-26.3-fabric-31.25.0.136.jar", "bc34a2c2046c4d58fbb5637a1abd9968567cdd79", 7158502),
-    ("7tEfOcA7", "MzGKWwYI", "mezz_config-26.3-fabric-0.7.6.jar", "c0cc9fa308b3fe243c8d6b60a4ab7ed74f86a184", 390536),
-    ("BOHUKqOz", "xqPWqfQf", "mezz_config_gui-26.3-fabric-mc26.3-0.6.6.jar", "27a3f062767a2ed6e4b3581928e4678dac32c528", 803415),
-    ("TfSvU3a3", "fszSA6dU", "pf-emi-3.0.0+26.3+fabric.jar", "299045ff41717c41f6a7c98654a3ad0bc7f258a4", 1223311),
-    ("6AQIaxuO", "egNmrjRn", "wthit-26.3-fabric-21.1.0.jar", "5cf371f2491aa1aa6accfcf24fd309729788e667", 921987),
-    ("ftdbN0KK", "1Gg68vyY", "badpackets-fabric-0.12.3.jar", "0275e9842f60e844e3f6d845fa17f0b2034ef7aa", 54465),
-    ("gu7yAYhd", "6Vr5Iwam", "cc-tweaked-26.3-fabric-1.122.0.jar", "a54fade9a1dba9ba6fd38a540cb38a49b54195bd", 3121475),
-    ("XaT8sLP6", "lVR1OKgV", "trinkets-4.2.1+26.3.jar", "134fa691e3afac2236bd72e8a07ebfeabaacd531", 663821),
+    ("nvQzSEkH", "71CTWqdE", "Jade-mc26.3-Fabric-26.3.5.jar", "Jade-mc26.3-Fabric-26.3.5.jar", "da61413c586c8918c14e2bbfdc808ce2d56ea9df", 1092685),
+    ("u6dRKJwZ", "E9rh5OqA", "jei-26.3-fabric-31.25.0.136.jar", "jei-26.3-fabric-31.25.0.136.jar", "bc34a2c2046c4d58fbb5637a1abd9968567cdd79", 7158502),
+    ("7tEfOcA7", "MzGKWwYI", "mezz_config-26.3-fabric-0.7.6.jar", "mezz_config-26.3-fabric-0.7.6.jar", "c0cc9fa308b3fe243c8d6b60a4ab7ed74f86a184", 390536),
+    ("BOHUKqOz", "xqPWqfQf", "mezz_config_gui-26.3-fabric-mc26.3-0.6.6.jar", "mezz_config_gui-26.3-fabric-mc26.3-0.6.6.jar", "27a3f062767a2ed6e4b3581928e4678dac32c528", 803415),
+    ("TfSvU3a3", "fszSA6dU", "3.0.0+26.3+fabric.jar", "pf-emi-3.0.0+26.3+fabric.jar", "299045ff41717c41f6a7c98654a3ad0bc7f258a4", 1223311),
+    ("6AQIaxuO", "egNmrjRn", "wthit-26.3-fabric-21.1.0.jar", "wthit-26.3-fabric-21.1.0.jar", "5cf371f2491aa1aa6accfcf24fd309729788e667", 921987),
+    ("ftdbN0KK", "1Gg68vyY", "badpackets-fabric-0.12.3.jar", "badpackets-fabric-0.12.3.jar", "0275e9842f60e844e3f6d845fa17f0b2034ef7aa", 54465),
+    ("gu7yAYhd", "6Vr5Iwam", "cc-tweaked-26.3-fabric-1.122.0.jar", "cc-tweaked-26.3-fabric-1.122.0.jar", "a54fade9a1dba9ba6fd38a540cb38a49b54195bd", 3121475),
+    ("XaT8sLP6", "lVR1OKgV", "trinkets-4.2.1+26.3.jar", "trinkets-4.2.1+26.3.jar", "134fa691e3afac2236bd72e8a07ebfeabaacd531", 663821),
 ]
 
 USER_AGENT = "mekanism-fabric-port-fetch-libs/1.0 (+https://github.com/QGuo-ovo/mekanism-fabric-26.3)"
 
 
-def artifact_url(project_id, version_id, filename):
+def artifact_url(project_id, version_id, url_filename):
     return "https://cdn.modrinth.com/data/{}/versions/{}/{}".format(
-        project_id, version_id, urllib.parse.quote(filename)
+        project_id, version_id, urllib.parse.quote(url_filename)
     )
+
+
+def resolve_official_url(version_id):
+    """Fallback lookup via Modrinth version metadata if a hardcoded CDN URL ever 404s."""
+    api = "https://api.modrinth.com/v2/version/{}".format(version_id)
+    req = urllib.request.Request(api, headers={"User-Agent": USER_AGENT})
+    with urllib.request.urlopen(req, timeout=30) as resp:
+        meta = json.load(resp)
+    files = meta.get("files", [])
+    if not files:
+        return None
+    primary = [f for f in files if f.get("primary")]
+    return (primary[0] if primary else files[0]).get("url")
 
 
 def file_ok(path, expected_sha1, expected_size):
@@ -67,18 +82,26 @@ def file_ok(path, expected_sha1, expected_size):
 
 
 def download_one(artifact, target_dir, retries, timeout):
-    project_id, version_id, filename, expected_sha1, expected_size = artifact
+    project_id, version_id, url_filename, filename, expected_sha1, expected_size = artifact
     target = target_dir / filename
     ok, reason = file_ok(target, expected_sha1, expected_size)
     if ok:
         return True, filename, "already present (sha1 verified)"
 
-    url = artifact_url(project_id, version_id, filename)
+    urls = [artifact_url(project_id, version_id, url_filename)]
     part = target_dir / (filename + ".part")
     last_error = None
     for attempt in range(1, retries + 1):
         try:
-            req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+            cur_url = urls[0]
+            if attempt >= 3:
+                if len(urls) < 2:
+                    fallback = resolve_official_url(version_id)
+                    if fallback:
+                        urls.append(fallback)
+                if len(urls) > 1:
+                    cur_url = urls[(attempt - 1) % len(urls)]
+            req = urllib.request.Request(cur_url, headers={"User-Agent": USER_AGENT})
             h = hashlib.sha1()
             written = 0
             with urllib.request.urlopen(req, timeout=timeout) as resp, part.open("wb") as out:
@@ -122,9 +145,9 @@ def main():
     failures = 0
 
     if args.check:
-        for artifact in ARTIFACTS:
-            ok, reason = file_ok(target_dir / artifact[2], artifact[3], artifact[4])
-            print("[{}] {} ({})".format("OK" if ok else "FAIL", artifact[2], reason), flush=True)
+        for _project_id, _version_id, _url_name, local_name, expected_sha1, expected_size in ARTIFACTS:
+            ok, reason = file_ok(target_dir / local_name, expected_sha1, expected_size)
+            print("[{}] {} ({})".format("OK" if ok else "FAIL", local_name, reason), flush=True)
             if not ok:
                 failures += 1
     else:
