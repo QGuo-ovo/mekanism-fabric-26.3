@@ -1,0 +1,14 @@
+{
+	"required": true,
+	"package": "io.github.joelyeen.mekanismtools.mixin",
+	"compatibilityLevel": "JAVA_25",
+	"mixins": [
+		"FinalizeSpawnMixin"
+	],
+	"client": [
+		"HumanoidArmorLayerMixin"
+	],
+	"injectors": {
+		"defaultRequire": 1
+	}
+}

@@ -1,0 +1,19 @@
+pluginManagement {
+	repositories {
+		maven {
+			name = 'Fabric'
+			url = 'https://maven.fabricmc.net/'
+		}
+		mavenCentral()
+		gradlePluginPortal()
+	}
+}
+
+// Should match your modid
+rootProject.name = 'mekanismgenerators'
+
+// OPTIONAL (experimental, see README "Composite build"): build the base Mekanism project in the same Gradle invocation instead of using libs/mekanism-*.jar.
+//   ./gradlew build -Pmekanism_project=../Mekanism_Core_26.3
+if (providers.gradleProperty('mekanism_project').isPresent()) {
+	includeBuild(providers.gradleProperty('mekanism_project').get())
+}
