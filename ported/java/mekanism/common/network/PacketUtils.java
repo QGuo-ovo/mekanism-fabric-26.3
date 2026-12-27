@@ -11,6 +11,7 @@ import mekanism.api.security.IBlockSecurityUtils;
 import mekanism.common.Mekanism;
 import mekanism.common.config.MekanismConfig;
 import mekanism.common.content.filter.FilterManager;
+import mekanism.common.inventory.container.tile.MekanismTileContainer;
 import mekanism.common.lib.math.Range3D;
 import mekanism.common.lib.transmitter.DynamicBufferedNetwork;
 import mekanism.common.tile.component.TileComponentConfig;
@@ -85,7 +86,7 @@ public class PacketUtils {
 
     @Nullable
     public static TileComponentEjector ejector(IPayloadContext context, BlockPos pos) {
-        if (blockEntity(context, pos) instanceof ISideConfiguration sideConfig) {
+        if (guiBlockEntity(context, pos) instanceof ISideConfiguration sideConfig) {
             return sideConfig.getEjector();
         }
         return null;
@@ -93,7 +94,7 @@ public class PacketUtils {
 
     @Nullable
     public static TileComponentConfig config(IPayloadContext context, BlockPos pos) {
-        if (blockEntity(context, pos) instanceof ISideConfiguration sideConfig) {
+        if (guiBlockEntity(context, pos) instanceof ISideConfiguration sideConfig) {
             return sideConfig.getConfig();
         }
         return null;
@@ -101,7 +102,7 @@ public class PacketUtils {
 
     @Nullable
     public static FilterManager<?> filterManager(IPayloadContext context, BlockPos pos) {
-        if (blockEntity(context, pos) instanceof ITileFilterHolder<?> filterHolder) {
+        if (guiBlockEntity(context, pos) instanceof ITileFilterHolder<?> filterHolder) {
             return filterHolder.getFilterManager();
         }
         return null;
@@ -116,6 +117,34 @@ public class PacketUtils {
         }
         io.github.joelyeen.mekanismfabric.compat.Diag.event("packet-block-entity-denied", "packet from {} for {} dropped: {}", player.getName().getString(), pos, blockEntity == null ? "no block entity at that position" : "security denies access to " + blockEntity.getClass().getSimpleName());
         return null;
+    }
+
+    /**
+     * Resolve a tile for a client-originated GUI action. Security alone is not enough: a
+     * crafted packet must not be able to operate on a machine across the world or while a
+     * different container is open.
+     */
+    @Nullable
+    public static BlockEntity guiBlockEntity(IPayloadContext context, BlockPos pos) {
+        BlockEntity blockEntity = blockEntity(context, pos);
+        if (blockEntity == null) {
+            return null;
+        }
+        Player player = context.player();
+        double maxDistanceSqr = 64D;//Matches vanilla container interaction reach (8 blocks)
+        if (player.distanceToSqr(pos.getX() + 0.5D, pos.getY() + 0.5D, pos.getZ() + 0.5D) > maxDistanceSqr) {
+            if (io.github.joelyeen.mekanismfabric.compat.Diag.isEnabled()) {
+                io.github.joelyeen.mekanismfabric.compat.Diag.event("packet-gui-denied", "packet from {} for {} dropped: target is out of reach", player.getName().getString(), pos);
+            }
+            return null;
+        }
+        if (!(player.containerMenu instanceof MekanismTileContainer<?> container) || container.getTileEntity() != blockEntity) {
+            if (io.github.joelyeen.mekanismfabric.compat.Diag.isEnabled()) {
+                io.github.joelyeen.mekanismfabric.compat.Diag.event("packet-gui-denied", "packet from {} for {} dropped: active container does not own target tile", player.getName().getString(), pos);
+            }
+            return null;
+        }
+        return blockEntity;
     }
 
     @Nullable

@@ -133,7 +133,8 @@ public final class ModConfigSpec implements IConfigSpec {
     public static class IntValue extends ConfigValue<Integer> {
 
         IntValue(Builder builder, List<String> path, int defaultValue, int min, int max) {
-            super(builder, path, () -> defaultValue, raw -> raw instanceof Number n && n.longValue() == n.doubleValue() ? Integer.valueOf(n.intValue()) : null,
+            super(builder, path, () -> defaultValue, raw -> raw instanceof Number n && n.longValue() == n.doubleValue()
+                  && n.longValue() >= Integer.MIN_VALUE && n.longValue() <= Integer.MAX_VALUE ? Integer.valueOf(n.intValue()) : null,
                   value -> value >= min && value <= max, min == Integer.MIN_VALUE && max == Integer.MAX_VALUE ? null : min + " ~ " + max);
         }
     }

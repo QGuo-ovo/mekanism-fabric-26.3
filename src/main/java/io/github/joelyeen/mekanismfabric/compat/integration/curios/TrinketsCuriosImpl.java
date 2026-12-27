@@ -145,8 +145,10 @@ final class TrinketsCuriosImpl {
             return null;
         }
         //Only the handler is created per call: ContainerResourceHandler is a SnapshotJournal and carries the snapshot
-        //state of one transaction, so it must never be shared. The container it wraps is the cached flat view.
-        return new ContainerResourceHandler(layoutFor(attachment).container, null);
+        //state of one transaction, so it must never be shared. The container and its immutable slot index array are
+        //cached in the layout, avoiding a fresh identity int[] on every HUD/radiation/charging query.
+        SlotLayout layout = layoutFor(attachment);
+        return new ContainerResourceHandler(layout.container, layout.containerSlots());
     }
 
     /**
@@ -202,6 +204,10 @@ final class TrinketsCuriosImpl {
             }
             WeakReference<TrinketInventory>[] ownerRefs = owners.toArray(new WeakReference[0]);
             return new SlotLayout(ids, sorted, sizes, new CompositeTrinketContainer(ownerRefs, slotIndices));
+        }
+
+        int[] containerSlots() {
+            return container.slots;
         }
 
         /**

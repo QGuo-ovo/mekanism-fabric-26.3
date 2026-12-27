@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.UUID;
 import mekanism.common.Mekanism;
 import mekanism.common.content.qio.QIOCraftingTransferHelper.SingularItemTypeSource;
+import mekanism.common.content.qio.QIOCraftingWindow;
 import mekanism.common.content.qio.QIOServerCraftingTransferHandler;
 import mekanism.common.inventory.container.QIOItemViewerContainer;
 import mekanism.common.network.IMekanismPacket;
@@ -22,6 +23,7 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.crafting.CraftingRecipe;
 import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.item.crafting.RecipeHolder;
@@ -33,6 +35,10 @@ public record PacketQIOFillCraftingWindow(ResourceKey<Recipe<?>> recipeID, boole
                                           Byte2ObjectMap<List<SingularItemTypeSource>> sources, int transferId) implements IMekanismPacket {
 
     public static final CustomPacketPayload.Type<PacketQIOFillCraftingWindow> TYPE = new CustomPacketPayload.Type<>(Mekanism.rl("fill_qio"));
+    private static final int MAX_TARGET_SLOTS = QIOCraftingWindow.SLOTS_PER_WINDOW;
+    private static final int MAX_SOURCE_SLOT = MAX_TARGET_SLOTS + 36 - 1;//Crafting grid + hotbar + main inventory
+    private static final int MAX_SUB_SOURCES = 1;//The current protocol always transfers each target from one source
+    private static final int MAX_TRANSFER_COUNT = MAX_TARGET_SLOTS * Item.ABSOLUTE_MAX_STACK_SIZE;
     private static final StreamCodec<ByteBuf, ResourceKey<Recipe<?>>> RECIPE_ID_CODEC = ResourceKey.streamCodec(Registries.RECIPE);
     public static final StreamCodec<ByteBuf, PacketQIOFillCraftingWindow> STREAM_CODEC = StreamCodec.ofMember(PacketQIOFillCraftingWindow::write, PacketQIOFillCraftingWindow::decode);
 
@@ -127,24 +133,46 @@ public record PacketQIOFillCraftingWindow(ResourceKey<Recipe<?>> recipeID, boole
         ResourceKey<Recipe<?>> recipeID = RECIPE_ID_CODEC.decode(buffer);
         boolean transferMultiple = buffer.readBoolean();
         boolean rejectToInventory = buffer.readBoolean();
-        byte slotCount = buffer.readByte();
+        int slotCount = buffer.readUnsignedByte();
+        if (slotCount > MAX_TARGET_SLOTS) {
+            throw invalidPacket("too many target slots: " + slotCount);
+        }
         Byte2ObjectMap<List<SingularItemTypeSource>> sources = new Byte2ObjectArrayMap<>(slotCount);
-        for (byte slot = 0; slot < slotCount; slot++) {
-            byte targetSlot = buffer.readByte();
+        for (int slot = 0; slot < slotCount; slot++) {
+            int targetSlot = buffer.readUnsignedByte();
+            if (targetSlot >= MAX_TARGET_SLOTS || sources.containsKey((byte) targetSlot)) {
+                throw invalidPacket("invalid or duplicate target slot: " + targetSlot);
+            }
             int subSourceCount = transferMultiple ? ByteBufCodecs.VAR_INT.decode(buffer) : 1;
-            List<SingularItemTypeSource> slotSources = new ArrayList<>(subSourceCount);
-            sources.put(targetSlot, slotSources);
+            if (subSourceCount != MAX_SUB_SOURCES) {
+                throw invalidPacket("invalid sub-source count: " + subSourceCount);
+            }
+            List<SingularItemTypeSource> slotSources = new ArrayList<>(MAX_SUB_SOURCES);
             for (int i = 0; i < subSourceCount; i++) {
-                byte sourceSlot = buffer.readByte();
+                int sourceSlot = buffer.readByte();
+                if (sourceSlot < -1 || sourceSlot > MAX_SOURCE_SLOT) {
+                    throw invalidPacket("invalid source slot: " + sourceSlot);
+                }
                 int count = transferMultiple ? ByteBufCodecs.VAR_INT.decode(buffer) : 1;
+                if (count <= 0 || count > MAX_TRANSFER_COUNT) {
+                    throw invalidPacket("invalid transfer count: " + count);
+                }
                 if (sourceSlot == -1) {
                     slotSources.add(new SingularItemTypeSource(UUIDUtil.STREAM_CODEC.decode(buffer), count));
                 } else {
-                    slotSources.add(new SingularItemTypeSource(sourceSlot, count));
+                    slotSources.add(new SingularItemTypeSource((byte) sourceSlot, count));
                 }
             }
+            sources.put((byte) targetSlot, slotSources);
         }
         int transferId = ByteBufCodecs.INT.decode(buffer);
+        if (buffer.readableBytes() != 0) {
+            throw invalidPacket("unexpected trailing bytes: " + buffer.readableBytes());
+        }
         return new PacketQIOFillCraftingWindow(recipeID, transferMultiple, rejectToInventory, sources, transferId);
+    }
+
+    private static IllegalArgumentException invalidPacket(String reason) {
+        return new IllegalArgumentException("Invalid QIO crafting transfer packet: " + reason);
     }
 }

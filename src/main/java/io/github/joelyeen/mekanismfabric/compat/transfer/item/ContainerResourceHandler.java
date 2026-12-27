@@ -24,6 +24,18 @@ public class ContainerResourceHandler extends SnapshotJournal<ItemStack[]> imple
     private final int[] slots;
 
     public ContainerResourceHandler(Container container, @Nullable Direction side) {
+        this(container, side, null);
+    }
+
+    /**
+     * Creates a handler over an immutable, caller-owned slot index array. The array is not copied, so containers with
+     * a stable layout can cache and reuse it instead of allocating an identity mapping for every handler view.
+     */
+    public ContainerResourceHandler(Container container, int[] slots) {
+        this(container, null, slots);
+    }
+
+    private ContainerResourceHandler(Container container, @Nullable Direction side, @Nullable int[] cachedSlots) {
         this.container = container;
         if (container instanceof WorldlyContainer worldlyContainer && side != null) {
             this.worldly = worldlyContainer;
@@ -32,10 +44,14 @@ public class ContainerResourceHandler extends SnapshotJournal<ItemStack[]> imple
         } else {
             this.worldly = null;
             this.side = null;
-            int size = container.getContainerSize();
-            this.slots = new int[size];
-            for (int i = 0; i < size; i++) {
-                slots[i] = i;
+            if (cachedSlots != null) {
+                this.slots = cachedSlots;
+            } else {
+                int size = container.getContainerSize();
+                this.slots = new int[size];
+                for (int i = 0; i < size; i++) {
+                    this.slots[i] = i;
+                }
             }
         }
     }

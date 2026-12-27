@@ -46,7 +46,7 @@ public record PacketTileButtonPress(ClickedTileButton buttonClicked, BlockPos po
     @Override
     public void handle(IPayloadContext context) {
         Player player = context.player();
-        if (PacketUtils.blockEntity(context, pos) instanceof TileEntityMekanism tile) {
+        if (PacketUtils.guiBlockEntity(context, pos) instanceof TileEntityMekanism tile) {
             player.openMenu(buttonClicked.getProvider(tile));
         }
     }

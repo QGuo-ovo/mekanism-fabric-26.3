@@ -31,19 +31,19 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-# (project_id, version_id, url_filename, local_filename, sha1, size_in_bytes)
+# (project_id, version_id, url_filename, local_filename, sha256, size_in_bytes)
 # url_filename is the exact filename on the Modrinth CDN (pf-emi's CDN filename has no "pf-emi-" prefix);
 # local_filename is the pinned name saved under libs/ (matching build.gradle's per-jar lookup).
 ARTIFACTS = [
-    ("nvQzSEkH", "71CTWqdE", "Jade-mc26.3-Fabric-26.3.5.jar", "Jade-mc26.3-Fabric-26.3.5.jar", "da61413c586c8918c14e2bbfdc808ce2d56ea9df", 1092685),
-    ("u6dRKJwZ", "E9rh5OqA", "jei-26.3-fabric-31.25.0.136.jar", "jei-26.3-fabric-31.25.0.136.jar", "bc34a2c2046c4d58fbb5637a1abd9968567cdd79", 7158502),
-    ("7tEfOcA7", "MzGKWwYI", "mezz_config-26.3-fabric-0.7.6.jar", "mezz_config-26.3-fabric-0.7.6.jar", "c0cc9fa308b3fe243c8d6b60a4ab7ed74f86a184", 390536),
-    ("BOHUKqOz", "xqPWqfQf", "mezz_config_gui-26.3-fabric-mc26.3-0.6.6.jar", "mezz_config_gui-26.3-fabric-mc26.3-0.6.6.jar", "27a3f062767a2ed6e4b3581928e4678dac32c528", 803415),
-    ("TfSvU3a3", "fszSA6dU", "3.0.0+26.3+fabric.jar", "pf-emi-3.0.0+26.3+fabric.jar", "299045ff41717c41f6a7c98654a3ad0bc7f258a4", 1223311),
-    ("6AQIaxuO", "egNmrjRn", "wthit-26.3-fabric-21.1.0.jar", "wthit-26.3-fabric-21.1.0.jar", "5cf371f2491aa1aa6accfcf24fd309729788e667", 921987),
-    ("ftdbN0KK", "1Gg68vyY", "badpackets-fabric-0.12.3.jar", "badpackets-fabric-0.12.3.jar", "0275e9842f60e844e3f6d845fa17f0b2034ef7aa", 54465),
-    ("gu7yAYhd", "6Vr5Iwam", "cc-tweaked-26.3-fabric-1.122.0.jar", "cc-tweaked-26.3-fabric-1.122.0.jar", "a54fade9a1dba9ba6fd38a540cb38a49b54195bd", 3121475),
-    ("XaT8sLP6", "lVR1OKgV", "trinkets-4.2.1+26.3.jar", "trinkets-4.2.1+26.3.jar", "134fa691e3afac2236bd72e8a07ebfeabaacd531", 663821),
+    ("nvQzSEkH", "71CTWqdE", "Jade-mc26.3-Fabric-26.3.5.jar", "Jade-mc26.3-Fabric-26.3.5.jar", "4899d6c60afa2af859b3a7e0824d0ef6b404f26458f831e3d877faa36be9af1c", 1092685),
+    ("u6dRKJwZ", "E9rh5OqA", "jei-26.3-fabric-31.25.0.136.jar", "jei-26.3-fabric-31.25.0.136.jar", "7665547a829a2a4dc81c642e8b700e8c02e0029d7484853c1313991d112a0cce", 7158502),
+    ("7tEfOcA7", "MzGKWwYI", "mezz_config-26.3-fabric-0.7.6.jar", "mezz_config-26.3-fabric-0.7.6.jar", "e2000edde218440568ea913cefda165cbed1c6fe6a799b2ab37f0a31b1196f6a", 390536),
+    ("BOHUKqOz", "xqPWqfQf", "mezz_config_gui-26.3-fabric-mc26.3-0.6.6.jar", "mezz_config_gui-26.3-fabric-mc26.3-0.6.6.jar", "b8d0bd95e43a5c419104faf22778b84420a2b09cfd264eca7b8a0858ddbab519", 803415),
+    ("TfSvU3a3", "fszSA6dU", "3.0.0+26.3+fabric.jar", "pf-emi-3.0.0+26.3+fabric.jar", "a065fc77be329620aeb11947be7aab3855d1d61dfb2cf9880cbb4d797fd007dd", 1223311),
+    ("6AQIaxuO", "egNmrjRn", "wthit-26.3-fabric-21.1.0.jar", "wthit-26.3-fabric-21.1.0.jar", "47ca68892959178bd59cdfbcd7b66be4e292f48292373339bca0398d5505ed89", 921987),
+    ("ftdbN0KK", "1Gg68vyY", "badpackets-fabric-0.12.3.jar", "badpackets-fabric-0.12.3.jar", "5fdd802e3cb2120395db47e0730cadb6de0338b4cdf9684ac03e1680df8fd363", 54465),
+    ("gu7yAYhd", "6Vr5Iwam", "cc-tweaked-26.3-fabric-1.122.0.jar", "cc-tweaked-26.3-fabric-1.122.0.jar", "bc4ffd94f056985f21098a74a2b1a9841250562671464b9d74e8bf242ba2025f", 3121475),
+    ("XaT8sLP6", "lVR1OKgV", "trinkets-4.2.1+26.3.jar", "trinkets-4.2.1+26.3.jar", "ded1231c616a9af0a181238ffe041727101179c8df0c52b3054d4d04403e3033", 663821),
 ]
 
 USER_AGENT = "mekanism-fabric-port-fetch-libs/1.0 (+https://github.com/QGuo-ovo/mekanism-fabric-26.3)"
@@ -74,27 +74,27 @@ def resolve_official_url(version_id):
     return (primary[0] if primary else files[0]).get("url")
 
 
-def file_ok(path, expected_sha1, expected_size):
+def file_ok(path, expected_sha256, expected_size):
     if not path.is_file():
         return False, "missing"
     size = path.stat().st_size
     if size != expected_size:
         return False, "size {} != {}".format(size, expected_size)
-    h = hashlib.sha1()
+    h = hashlib.sha256()
     with path.open("rb") as f:
         for chunk in iter(lambda: f.read(1024 * 256), b""):
             h.update(chunk)
-    if h.hexdigest() != expected_sha1:
-        return False, "sha1 mismatch"
+    if h.hexdigest() != expected_sha256:
+        return False, "sha256 mismatch"
     return True, "ok"
 
 
 def download_one(artifact, target_dir, retries, timeout):
-    project_id, version_id, url_filename, filename, expected_sha1, expected_size = artifact
+    project_id, version_id, url_filename, filename, expected_sha256, expected_size = artifact
     target = target_dir / filename
-    ok, reason = file_ok(target, expected_sha1, expected_size)
+    ok, reason = file_ok(target, expected_sha256, expected_size)
     if ok:
-        return True, filename, "already present (sha1 verified)"
+        return True, filename, "already present (sha256 verified)"
 
     urls = [artifact_url(project_id, version_id, url_filename)]
     # Unique scratch name so two concurrent runs (or leftover files from a crashed run) never clobber each other
@@ -111,7 +111,7 @@ def download_one(artifact, target_dir, retries, timeout):
                 if len(urls) > 1:
                     cur_url = urls[(attempt - 1) % len(urls)]
             req = urllib.request.Request(cur_url, headers={"User-Agent": USER_AGENT})
-            h = hashlib.sha1()
+            h = hashlib.sha256()
             written = 0
             with urllib.request.urlopen(req, timeout=timeout) as resp, part.open("wb") as out:
                 while True:
@@ -125,10 +125,10 @@ def download_one(artifact, target_dir, retries, timeout):
                         raise IOError("download larger than expected: > {} bytes".format(expected_size))
             if written != expected_size:
                 raise IOError("incomplete download: {} != {} bytes".format(written, expected_size))
-            if h.hexdigest() != expected_sha1:
-                raise IOError("sha1 mismatch after download: {}".format(h.hexdigest()))
+            if h.hexdigest() != expected_sha256:
+                raise IOError("sha256 mismatch after download: {}".format(h.hexdigest()))
             os.replace(str(part), str(target))
-            return True, filename, "downloaded {} bytes (sha1 verified)".format(written)
+            return True, filename, "downloaded {} bytes (sha256 verified)".format(written)
         except (urllib.error.URLError, OSError, IOError, http.client.HTTPException, TimeoutError) as exc:
             last_error = exc
             try:
@@ -162,8 +162,8 @@ def main():
 
     if args.check:
         # Pure read-only verification: never create or modify anything
-        for _project_id, _version_id, _url_name, local_name, expected_sha1, expected_size in ARTIFACTS:
-            ok, reason = file_ok(target_dir / local_name, expected_sha1, expected_size)
+        for _project_id, _version_id, _url_name, local_name, expected_sha256, expected_size in ARTIFACTS:
+            ok, reason = file_ok(target_dir / local_name, expected_sha256, expected_size)
             print("[{}] {} ({})".format("OK" if ok else "FAIL", local_name, reason), flush=True)
             if not ok:
                 failures += 1

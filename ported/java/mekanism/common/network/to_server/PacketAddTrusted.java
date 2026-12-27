@@ -32,7 +32,7 @@ public record PacketAddTrusted(BlockPos pos, String name) implements IMekanismPa
     @Override
     public void handle(IPayloadContext context) {
         Player player = context.player();
-        if (!name.isEmpty() && InputValidator.test(name, InputValidator.USERNAME) && PacketUtils.blockEntity(context, pos) instanceof TileEntitySecurityDesk desk
+        if (!name.isEmpty() && InputValidator.test(name, InputValidator.USERNAME) && PacketUtils.guiBlockEntity(context, pos) instanceof TileEntitySecurityDesk desk
             && IBlockSecurityUtils.INSTANCE.canAccess(player, player.level(), pos, desk)) {
             desk.addTrusted(name);
         }

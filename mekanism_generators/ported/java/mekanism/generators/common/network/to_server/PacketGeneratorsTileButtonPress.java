@@ -41,7 +41,7 @@ public record PacketGeneratorsTileButtonPress(ClickedGeneratorsTileButton button
     public void handle(IPayloadContext context) {
         Player player = context.player();
         //If we are on the server (the only time we should be receiving this packet), let forge handle switching the Gui
-        if (PacketUtils.blockEntity(context, pos) instanceof TileEntityMekanism tile) {
+        if (PacketUtils.guiBlockEntity(context, pos) instanceof TileEntityMekanism tile) {
             player.openMenu(buttonClicked.getProvider(tile));
         }
     }

@@ -43,7 +43,7 @@ public record PacketTileGuiInteractItem(GuiInteractionItem itemInteraction, Bloc
     @Override
     public void handle(IPayloadContext context) {
         Player player = context.player();
-        if (PacketUtils.blockEntity(context, pos) instanceof TileEntityMekanism tile) {
+        if (PacketUtils.guiBlockEntity(context, pos) instanceof TileEntityMekanism tile) {
             itemInteraction.consume(tile, player, extraItem);
         }
     }

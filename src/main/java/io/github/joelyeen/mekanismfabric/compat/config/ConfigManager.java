@@ -103,8 +103,8 @@ public final class ConfigManager {
         if (Files.exists(path)) {
             try {
                 raw = Toml.read(Files.readAllLines(path, StandardCharsets.UTF_8));
-            } catch (IOException e) {
-                LOGGER.error("Failed to read config {}, using defaults", path, e);
+            } catch (IOException | RuntimeException e) {
+                LOGGER.error("Failed to parse config {}, using defaults", path, e);
                 corrected = true;
             }
         } else {

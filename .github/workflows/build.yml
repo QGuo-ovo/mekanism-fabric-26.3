@@ -1,49 +1,88 @@
-# Build Mekanism core, Generators and Tools on every push and pull request.
-# No pre-existing libs/*.jar are required: build.gradle resolves any missing
-# optional compileOnly integration API from Modrinth Maven by exact version ID.
-
+# Build Mekanism core, Generators and Tools on every pull request and main push.
+# Tag pushes are handled by release.yml so published assets always come from the tag.
 name: build
-on: [pull_request, push]
+
+on:
+  pull_request:
+  push:
+    branches: [main]
 
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-24.04
+    timeout-minutes: 45
     steps:
       - name: checkout repository
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - name: validate gradle wrapper
-        uses: gradle/actions/wrapper-validation@v6
+        uses: gradle/actions/wrapper-validation@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
+      - name: setup gradle
+        uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
       - name: setup jdk
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with:
           java-version: '25'
           distribution: 'microsoft'
-      - name: make gradle wrappers executable
-        run: chmod +x ./gradlew ./mekanism_generators/gradlew ./mekanism_tools/gradlew
-      - name: fetch compileOnly integration jars (sha1 verified)
+      - name: validate repository metadata and resources
+        run: python3 tools/validate_project.py
+      - name: fetch compileOnly integration jars (sha256 verified)
         run: python3 tools/fetch-libs.py
+      - name: verify compileOnly integration jars
+        run: python3 tools/fetch-libs.py --check
+      - name: read module version
+        id: version
+        run: |
+          VERSION="$(python3 -c 'from tools.validate_project import read_properties; print(read_properties(__import__("pathlib").Path("gradle.properties"))["version"])')"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
       - name: build core
-        run: ./gradlew build --stacktrace -Dorg.gradle.internal.http.connectionTimeout=60000 -Dorg.gradle.internal.http.socketTimeout=60000
+        run: >-
+          ./gradlew build --stacktrace
+          -Dorg.gradle.internal.http.connectionTimeout=60000
+          -Dorg.gradle.internal.http.socketTimeout=60000
       - name: build addons against core jar
         shell: bash
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
           set -euo pipefail
+          CORE_JAR="build/libs/mekanism-${VERSION}.jar"
+          test -s "$CORE_JAR"
           mkdir -p mekanism_generators/libs mekanism_tools/libs
-          cp build/libs/mekanism-1.0.0.jar mekanism_generators/libs/mekanism-1.0.0.jar
-          cp build/libs/mekanism-1.0.0.jar mekanism_tools/libs/mekanism-1.0.0.jar
+          cp "$CORE_JAR" mekanism_generators/libs/
+          cp "$CORE_JAR" mekanism_tools/libs/
           (cd mekanism_generators && ./gradlew build --stacktrace -Dorg.gradle.internal.http.connectionTimeout=60000 -Dorg.gradle.internal.http.socketTimeout=60000)
           (cd mekanism_tools && ./gradlew build --stacktrace -Dorg.gradle.internal.http.connectionTimeout=60000 -Dorg.gradle.internal.http.socketTimeout=60000)
       - name: collect release jars
+        shell: bash
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
+          set -euo pipefail
           mkdir -p build/artifacts
-          cp build/libs/mekanism-1.0.0.jar build/artifacts/
-          cp mekanism_generators/build/libs/mekanismgenerators-1.0.0.jar build/artifacts/
-          cp mekanism_tools/build/libs/mekanismtools-1.0.0.jar build/artifacts/
+          cp "build/libs/mekanism-${VERSION}.jar" build/artifacts/
+          cp "mekanism_generators/build/libs/mekanismgenerators-${VERSION}.jar" build/artifacts/
+          cp "mekanism_tools/build/libs/mekanismtools-${VERSION}.jar" build/artifacts/
+          (cd build/artifacts && sha256sum ./*.jar > SHA256SUMS.txt)
+      - name: validate release jars
+        shell: bash
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: >-
+          python3 tools/validate_project.py
+          --jars "build/artifacts/mekanism-${VERSION}.jar"
+          "build/artifacts/mekanismgenerators-${VERSION}.jar"
+          "build/artifacts/mekanismtools-${VERSION}.jar"
+          --checksums build/artifacts/SHA256SUMS.txt
       - name: capture build artifacts
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: mekanism-fabric-26.3
+          name: mekanism-fabric-26.3-${{ steps.version.outputs.version }}
           path: build/artifacts/
+          if-no-files-found: error

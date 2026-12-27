@@ -33,7 +33,7 @@ public record PacketRemoveModule(BlockPos pos, Holder<ModuleData<?>> moduleType,
     @Override
     public void handle(IPayloadContext context) {
         Player player = context.player();
-        if (PacketUtils.blockEntity(context, pos) instanceof TileEntityModificationStation tile) {
+        if (PacketUtils.guiBlockEntity(context, pos) instanceof TileEntityModificationStation tile) {
             tile.removeModule(player, moduleType, removeAll);
         }
     }

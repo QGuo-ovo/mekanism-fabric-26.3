@@ -91,7 +91,7 @@ public class TileEntitySolarGenerator extends TileEntityGenerator {
     }
 
     private void diagSolar() {
-        if (level == null) {
+        if (!io.github.joelyeen.mekanismfabric.compat.Diag.isEnabled() || level == null) {
             return;
         }
         BlockPos above = worldPosition.above();

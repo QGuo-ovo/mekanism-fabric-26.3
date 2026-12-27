@@ -83,7 +83,8 @@
 		"ClientLevelEventsMixin",
 		"ClientLevelEntityJoinMixin",
 		"ClientRecipesReceivedMixin",
-		"FogRendererEventsMixin"
+		"FogRendererEventsMixin",
+		"RecipeViewerScreenMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1

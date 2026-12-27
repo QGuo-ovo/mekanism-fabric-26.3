@@ -13,15 +13,17 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.ItemStackTemplate;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.ItemLike;
+import org.jspecify.annotations.Nullable;
 
 /**
- * An immutable item type plus data components, without a count. Backed by a private single-item {@link ItemStack}
- * that is never exposed or mutated, so component lookups behave exactly like vanilla's.
+ * An immutable item type plus data components, without a count. Backed by vanilla's immutable
+ * {@link ItemStackTemplate}, so reading a resource never copies the source stack's mutable component map.
  */
 public final class ItemResource implements RegisteredResource<Item>, DataComponentGetter {
 
-    public static final ItemResource EMPTY = new ItemResource(ItemStack.EMPTY);
+    public static final ItemResource EMPTY = new ItemResource(null);
 
     /** Codec for a non-empty resource. */
     public static final Codec<ItemResource> CODEC = ItemStack.CODEC.xmap(ItemResource::of, resource -> resource.toStack(1));
@@ -34,57 +36,58 @@ public final class ItemResource implements RegisteredResource<Item>, DataCompone
           resource -> resource.toStack(1));
 
     public static ItemResource of(ItemStack stack) {
-        return stack.isEmpty() ? EMPTY : new ItemResource(stack.copyWithCount(1));
+        return stack.isEmpty() ? EMPTY : new ItemResource(ItemStackTemplate.fromNonEmptyStack(stack, 1));
     }
 
     public static ItemResource of(ItemLike item) {
-        return of(new ItemStack(item));
+        return of(item.asItem().builtInRegistryHolder());
     }
 
     public static ItemResource of(Holder<Item> item) {
-        return of(new ItemStack(item));
+        return item.value() == Items.AIR ? EMPTY : new ItemResource(new ItemStackTemplate(item, 1, DataComponentPatch.EMPTY));
     }
 
     public static ItemResource of(Holder<Item> item, DataComponentPatch patch) {
-        return of(new ItemStack(item, 1, patch));
+        return item.value() == Items.AIR ? EMPTY : new ItemResource(new ItemStackTemplate(item, 1, patch));
     }
 
     /** The count of the template is ignored. */
     public static ItemResource of(ItemStackTemplate template) {
-        return of(template.create());
+        return new ItemResource(template.withCount(1));
     }
 
-    private final ItemStack stack;
+    @Nullable
+    private final ItemStackTemplate template;
 
-    private ItemResource(ItemStack stack) {
-        this.stack = stack;
+    private ItemResource(@Nullable ItemStackTemplate template) {
+        this.template = template;
     }
 
     @Override
     public boolean isEmpty() {
-        return stack.isEmpty();
+        return template == null;
     }
 
     @Override
     public Holder<Item> typeHolder() {
-        return stack.typeHolder();
+        return template == null ? Items.AIR.builtInRegistryHolder() : template.item();
     }
 
     public Item getItem() {
-        return stack.getItem();
+        return template == null ? Items.AIR : template.item().value();
     }
 
     public DataComponentPatch getComponentsPatch() {
-        return stack.getComponentsPatch();
+        return template == null ? DataComponentPatch.EMPTY : template.components();
     }
 
     @Override
     public <T> T get(DataComponentType<? extends T> type) {
-        return stack.get(type);
+        return template == null ? null : template.get(type);
     }
 
     public boolean has(DataComponentType<?> type) {
-        return stack.has(type);
+        return get(type) != null;
     }
 
     /**
@@ -94,7 +97,7 @@ public final class ItemResource implements RegisteredResource<Item>, DataCompone
         if (isEmpty()) {
             return this;
         }
-        ItemStack copy = stack.copy();
+        ItemStack copy = toStack();
         copy.set(type, value);
         return of(copy);
     }
@@ -106,18 +109,21 @@ public final class ItemResource implements RegisteredResource<Item>, DataCompone
         if (count < 0) {
             throw new IllegalArgumentException("Count may not be negative: " + count);
         }
-        return count == 0 || isEmpty() ? ItemStack.EMPTY : stack.copyWithCount(count);
+        return count == 0 || template == null ? ItemStack.EMPTY : template.withCount(count).create();
     }
 
     /**
      * {@return true if the stack has the same item and components as this resource}. Counts are ignored.
      */
     public boolean matches(ItemStack other) {
-        return ItemStack.isSameItemSameComponents(stack, other);
+        if (isEmpty()) {
+            return other.isEmpty();
+        }
+        return !other.isEmpty() && getItem() == other.getItem() && getComponentsPatch().equals(other.getComponentsPatch());
     }
 
     public boolean matches(ItemStackTemplate other) {
-        return matches(other.create());
+        return !isEmpty() && typeHolder().equals(other.item()) && getComponentsPatch().equals(other.components());
     }
 
     public boolean is(net.minecraft.world.level.ItemLike item) {
@@ -129,7 +135,7 @@ public final class ItemResource implements RegisteredResource<Item>, DataCompone
         if (isEmpty()) {
             return this;
         }
-        ItemStack copy = stack.copy();
+        ItemStack copy = toStack();
         copy.remove(type);
         return of(copy);
     }
@@ -156,11 +162,15 @@ public final class ItemResource implements RegisteredResource<Item>, DataCompone
     }
 
     public int getMaxStackSize() {
-        return isEmpty() ? 0 : stack.getMaxStackSize();
+        if (isEmpty()) {
+            return 0;
+        }
+        Integer maxStackSize = get(net.minecraft.core.component.DataComponents.MAX_STACK_SIZE);
+        return maxStackSize == null ? getItem().getDefaultMaxStackSize() : maxStackSize;
     }
 
     public Component getHoverName() {
-        return stack.getHoverName();
+        return toStack().getHoverName();
     }
 
     @Override
@@ -168,16 +178,22 @@ public final class ItemResource implements RegisteredResource<Item>, DataCompone
         if (this == obj) {
             return true;
         }
-        return obj instanceof ItemResource other && ItemStack.isSameItemSameComponents(stack, other.stack);
+        if (!(obj instanceof ItemResource other)) {
+            return false;
+        }
+        if (isEmpty() || other.isEmpty()) {
+            return isEmpty() == other.isEmpty();
+        }
+        return typeHolder().equals(other.typeHolder()) && getComponentsPatch().equals(other.getComponentsPatch());
     }
 
     @Override
     public int hashCode() {
-        return isEmpty() ? 0 : ItemStack.hashItemAndComponents(stack);
+        return template == null ? 0 : template.hashCode();
     }
 
     @Override
     public String toString() {
-        return isEmpty() ? "ItemResource{empty}" : "ItemResource{" + stack + "}";
+        return isEmpty() ? "ItemResource{empty}" : "ItemResource{" + template + "}";
     }
 }

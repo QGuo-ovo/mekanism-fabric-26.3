@@ -838,7 +838,77 @@
    "find": "            ResourceHandler<ChemicalResource> handler = Capabilities.CHEMICAL.getCapability(ItemAccessUtils.sideEffectFreeAccess(itemType));\n            return handler != null && ResourceHandlerUtil.isFull(handler);\n",
    "replace": "            ResourceHandler<ChemicalResource> handler = Capabilities.CHEMICAL.getCapability(ItemAccessUtils.sideEffectFreeAccess(itemType));\n            io.github.joelyeen.mekanismfabric.compat.Diag.event(\"fusion-slot\", \"hohlraum slot insert check ({}): {} handler {} full {}\", automationType, itemType, handler, handler != null && ResourceHandlerUtil.isFull(handler));\n            return handler != null && ResourceHandlerUtil.isFull(handler);\n",
    "why": "diagnostics (search [mekanism-diag] fusion-slot): what the hohlraum slot sees when an item is inserted"
-  }
+  },
+ {
+  "file": "mekanism/generators/common/tile/TileEntityHeatGenerator.java",
+  "find": "                lavaSides++;\n            }\n            boost = passiveLavaAmount * lavaSides;\n            io.github.joelyeen.mekanismfabric.compat.Diag.log(\"heatgen-boost\", \"heat generator at {}: {} lava sides ({} adjacent), lava logged={} (fluid_logged state {}), passive {} -> boost {}, temp {}\",\n                  worldPosition, lavaSides, lavaSides - (getBlockState().getFluidState().is(FluidTags.LAVA) ? 1 : 0), getBlockState().getFluidState().is(FluidTags.LAVA), getBlockState(), passiveLavaAmount, boost, heatCapacitor.getTemperature());\n        }\n        if (level.dimension() == Level.NETHER) {\n            return MathUtils.addClamped(boost, MekanismGeneratorsConfig.generators.heatGenerationNether.get());\n",
+  "replace": "                lavaSides++;\n            }\n            boost = passiveLavaAmount * lavaSides;\n            if (io.github.joelyeen.mekanismfabric.compat.Diag.isEnabled()) {\n                io.github.joelyeen.mekanismfabric.compat.Diag.log(\"heatgen-boost\", \"heat generator at {}: {} lava sides ({} adjacent), lava logged={} (fluid_logged state {}), passive {} -> boost {}, temp {}\",\n                      worldPosition, lavaSides, lavaSides - (getBlockState().getFluidState().is(FluidTags.LAVA) ? 1 : 0), getBlockState().getFluidState().is(FluidTags.LAVA), getBlockState(), passiveLavaAmount, boost, heatCapacitor.getTemperature());\n            }\n        }\n        if (level.dimension() == Level.NETHER) {\n            return MathUtils.addClamped(boost, MekanismGeneratorsConfig.generators.heatGenerationNether.get());\n",
+  "why": "v1.1.0 audit: keep generated ported sources in sync with the committed Fabric fix",
+  "count": 1
+ },
+ {
+  "file": "mekanism/generators/common/tile/TileEntitySolarGenerator.java",
+  "find": "    }\n\n    private void diagSolar() {\n        if (level == null) {\n            return;\n        }\n        BlockPos above = worldPosition.above();\n",
+  "replace": "    }\n\n    private void diagSolar() {\n        if (!io.github.joelyeen.mekanismfabric.compat.Diag.isEnabled() || level == null) {\n            return;\n        }\n        BlockPos above = worldPosition.above();\n",
+  "why": "v1.1.0 audit: keep generated ported sources in sync with the committed Fabric fix",
+  "count": 1
+ },
+ {
+  "file": "mekanism/generators/common/tile/TileEntityWindGenerator.java",
+  "find": "                int clampedY = Math.clamp(top.getY(), minY, maxY);\n                long minG = MekanismGeneratorsConfig.generators.windGenerationMin.get();\n                long maxG = MekanismGeneratorsConfig.generators.windGenerationMax.get();\n                //Fabric port: guard against a zero height range (NaN multiplier) when the config/dimension clamp makes maxY <= minY\n                double slope = maxY > minY ? (double) (maxG - minG) / (maxY - minY) : 0;\n                double toGen = minG + (slope * (clampedY - minY));\n",
+  "replace": "                int clampedY = Math.clamp(top.getY(), minY, maxY);\n                long minG = MekanismGeneratorsConfig.generators.windGenerationMin.get();\n                long maxG = MekanismGeneratorsConfig.generators.windGenerationMax.get();\n                if (minG <= 0) {\n                    return 0D;\n                }\n                //Fabric port: guard against a zero height range (NaN multiplier) when the config/dimension clamp makes maxY <= minY\n                double slope = maxY > minY ? (double) (maxG - minG) / (maxY - minY) : 0;\n                double toGen = minG + (slope * (clampedY - minY));\n",
+  "why": "v1.1.0 audit: keep generated ported sources in sync with the committed Fabric fix",
+  "count": 1
+ },
+ {
+  "file": "mekanism/generators/common/tile/TileEntityWindGenerator.java",
+  "find": "    }\n\n    private void diagWind() {\n        if (level == null) {\n            return;\n        }\n        BlockPos top = getBlockPos().above(4);\n",
+  "replace": "    }\n\n    private void diagWind() {\n        if (!io.github.joelyeen.mekanismfabric.compat.Diag.isEnabled() || level == null) {\n            return;\n        }\n        BlockPos top = getBlockPos().above(4);\n",
+  "why": "v1.1.0 audit: keep generated ported sources in sync with the committed Fabric fix",
+  "count": 1
+ },
+ {
+  "file": "mekanism/generators/common/tile/turbine/TileEntityTurbineRotor.java",
+  "find": "        if (position != prevPosition) {\n            updateRadius();\n        }\n        if (prevBlades != blades || prevPosition != prevBlades) {\n            rotationLower = 0;\n            rotationUpper = 0;\n        }\n",
+  "replace": "        if (position != prevPosition) {\n            updateRadius();\n        }\n        if (prevBlades != blades || prevPosition != position) {\n            rotationLower = 0;\n            rotationUpper = 0;\n        }\n",
+  "why": "v1.1.0 audit: keep generated ported sources in sync with the committed Fabric fix",
+  "count": 1
+ },
+ {
+  "file": "mekanism/generators/common/network/to_server/PacketGeneratorsGuiInteract.java",
+  "find": "    @Override\n    public void handle(IPayloadContext context) {\n        Player player = context.player();\n        if (PacketUtils.blockEntity(context, pos) instanceof TileEntityMekanism tile) {\n            interaction.consume(tile, player, extra);\n        }\n    }\n",
+  "replace": "    @Override\n    public void handle(IPayloadContext context) {\n        Player player = context.player();\n        if (PacketUtils.guiBlockEntity(context, pos) instanceof TileEntityMekanism tile) {\n            interaction.consume(tile, player, extra);\n        }\n    }\n",
+  "why": "v1.1.0 audit: keep generated ported sources in sync with the committed Fabric fix",
+  "count": 1
+ },
+ {
+  "file": "mekanism/generators/common/network/to_server/PacketGeneratorsTileButtonPress.java",
+  "find": "    public void handle(IPayloadContext context) {\n        Player player = context.player();\n        //If we are on the server (the only time we should be receiving this packet), let forge handle switching the Gui\n        if (PacketUtils.blockEntity(context, pos) instanceof TileEntityMekanism tile) {\n            player.openMenu(buttonClicked.getProvider(tile));\n        }\n    }\n",
+  "replace": "    public void handle(IPayloadContext context) {\n        Player player = context.player();\n        //If we are on the server (the only time we should be receiving this packet), let forge handle switching the Gui\n        if (PacketUtils.guiBlockEntity(context, pos) instanceof TileEntityMekanism tile) {\n            player.openMenu(buttonClicked.getProvider(tile));\n        }\n    }\n",
+  "why": "v1.1.0 audit: keep generated ported sources in sync with the committed Fabric fix",
+  "count": 1
+ },
+ {
+  "file": "mekanism/generators/common/content/fusion/FusionReactorMultiblockData.java",
+  "find": "            ResourceHandler<ChemicalResource> handler = Capabilities.CHEMICAL.getCapability(ItemAccessUtils.sideEffectFreeAccess(itemType));\n            io.github.joelyeen.mekanismfabric.compat.Diag.event(\"fusion-slot\", \"hohlraum slot insert check ({}): {} handler {} full {}\", automationType, itemType, handler, handler != null && ResourceHandlerUtil.isFull(handler));\n            return handler != null && ResourceHandlerUtil.isFull(handler);\n",
+  "replace": "            ResourceHandler<ChemicalResource> handler = Capabilities.CHEMICAL.getCapability(ItemAccessUtils.sideEffectFreeAccess(itemType));\n            boolean full = handler != null && ResourceHandlerUtil.isFull(handler);\n            if (io.github.joelyeen.mekanismfabric.compat.Diag.isEnabled()) {\n                io.github.joelyeen.mekanismfabric.compat.Diag.event(\"fusion-slot\", \"hohlraum slot insert check ({}): {} handler {} full {}\", automationType, itemType, handler, full);\n            }\n            return full;\n",
+  "why": "v1.1.0 audit: avoid duplicate capability fullness checks and all diagnostic argument work when diagnostics are disabled",
+  "count": 1
+ },
+ {
+  "file": "mekanism/generators/common/content/fusion/FusionReactorMultiblockData.java",
+  "find": "                ChemicalResource fusionFuel = ChemicalUtils.getResource(registryAccess, ChemicalIds.FUSION_FUEL);\n                io.github.joelyeen.mekanismfabric.compat.Diag.event(\"fusion-ignite\", \"plasma {} reached the burn temperature: fusion fuel chemical {} (empty: {}), burning {}, hohlraum slot {} x{}\", getPlasmaTemp(), fusionFuel, fusionFuel.isEmpty(), isBurning(), reactorSlot.resource(), reactorSlot.amountAsInt());\n",
+  "replace": "                ChemicalResource fusionFuel = ChemicalUtils.getResource(registryAccess, ChemicalIds.FUSION_FUEL);\n                if (io.github.joelyeen.mekanismfabric.compat.Diag.isEnabled()) {\n                    io.github.joelyeen.mekanismfabric.compat.Diag.event(\"fusion-ignite\", \"plasma {} reached the burn temperature: fusion fuel chemical {} (empty: {}), burning {}, hohlraum slot {} x{}\", getPlasmaTemp(), fusionFuel, fusionFuel.isEmpty(), isBurning(), reactorSlot.resource(), reactorSlot.amountAsInt());\n                }\n",
+  "why": "v1.1.0 audit: skip fusion ignition diagnostic formatting in normal gameplay",
+  "count": 1
+ },
+ {
+  "file": "mekanism/generators/common/content/fusion/FusionReactorMultiblockData.java",
+  "find": "        boolean diagStarter = reactorSlot.resource().has(GeneratorsDataComponents.REACTION_STARTER);\n        ResourceHandler<ChemicalResource> diagHandler = diagStarter ? Capabilities.CHEMICAL.getCapability(reactorSlot.asItemAccess()) : null;\n        io.github.joelyeen.mekanismfabric.compat.Diag.event(\"fusion-ignite\", \"vaporise hohlraum: slot {} has reaction starter {}, chemical handler {}, full {}, fuel tank needs {}\", reactorSlot.resource(), diagStarter, diagHandler, diagHandler != null && ResourceHandlerUtil.isFull(diagHandler), fuelTank.getNeededAsInt(ChemicalResource.EMPTY));\n",
+  "replace": "        if (io.github.joelyeen.mekanismfabric.compat.Diag.isEnabled()) {\n            boolean diagStarter = reactorSlot.resource().has(GeneratorsDataComponents.REACTION_STARTER);\n            ResourceHandler<ChemicalResource> diagHandler = diagStarter ? Capabilities.CHEMICAL.getCapability(reactorSlot.asItemAccess()) : null;\n            io.github.joelyeen.mekanismfabric.compat.Diag.event(\"fusion-ignite\", \"vaporise hohlraum: slot {} has reaction starter {}, chemical handler {}, full {}, fuel tank needs {}\", reactorSlot.resource(), diagStarter, diagHandler, diagHandler != null && ResourceHandlerUtil.isFull(diagHandler), fuelTank.getNeededAsInt(ChemicalResource.EMPTY));\n        }\n",
+  "why": "v1.1.0 audit: do not query hohlraum capabilities solely for disabled diagnostics",
+  "count": 1
+ }
  ],
  "exclude": []
 }

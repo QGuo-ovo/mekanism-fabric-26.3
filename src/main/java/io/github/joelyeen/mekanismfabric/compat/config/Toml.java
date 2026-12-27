@@ -146,8 +146,14 @@ final class Toml {
                     case 'r' -> builder.append('\r');
                     case 'u' -> {
                         if (i + 4 < text.length()) {
-                            builder.append((char) Integer.parseInt(text.substring(i + 1, i + 5), 16));
+                            try {
+                                builder.append((char) Integer.parseInt(text.substring(i + 1, i + 5), 16));
+                            } catch (NumberFormatException ignored) {
+                                return null;
+                            }
                             i += 4;
+                        } else {
+                            return null;
                         }
                     }
                     default -> builder.append(escaped);

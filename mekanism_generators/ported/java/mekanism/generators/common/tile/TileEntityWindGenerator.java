@@ -123,6 +123,9 @@ public class TileEntityWindGenerator extends TileEntityGenerator implements IBou
                 int clampedY = Math.clamp(top.getY(), minY, maxY);
                 long minG = MekanismGeneratorsConfig.generators.windGenerationMin.get();
                 long maxG = MekanismGeneratorsConfig.generators.windGenerationMax.get();
+                if (minG <= 0) {
+                    return 0D;
+                }
                 //Fabric port: guard against a zero height range (NaN multiplier) when the config/dimension clamp makes maxY <= minY
                 double slope = maxY > minY ? (double) (maxG - minG) / (maxY - minY) : 0;
                 double toGen = minG + (slope * (clampedY - minY));
@@ -145,7 +148,7 @@ public class TileEntityWindGenerator extends TileEntityGenerator implements IBou
     }
 
     private void diagWind() {
-        if (level == null) {
+        if (!io.github.joelyeen.mekanismfabric.compat.Diag.isEnabled() || level == null) {
             return;
         }
         BlockPos top = getBlockPos().above(4);

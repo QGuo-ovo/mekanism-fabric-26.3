@@ -134,7 +134,6 @@ public class MekanismJEI implements IModPlugin {
     };
 
     public MekanismJEI() {
-        MekanismJeiScreenHooks.init();
         RecipeSyncNotifier.register();
     }
 

@@ -212,7 +212,7 @@ public class TileEntityTurbineRotor extends TileEntityInternalMultiblock impleme
         if (position != prevPosition) {
             updateRadius();
         }
-        if (prevBlades != blades || prevPosition != prevBlades) {
+        if (prevBlades != blades || prevPosition != position) {
             rotationLower = 0;
             rotationUpper = 0;
         }

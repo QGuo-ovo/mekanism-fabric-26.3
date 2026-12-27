@@ -297,6 +297,9 @@ public class Mekanism {
 
     private void onTagsReload(TagsUpdatedEvent event) {
         TagCache.resetTagCaches();
+        //Placed features are datapack-backed and their registry holders may be replaced by /reload.
+        //Drop cached retrogen lookups whenever tags/data are reloaded, not only when the server stops.
+        GenHandler.reset();
     }
 
     private void onDataMapsUpdated(DataMapsUpdatedEvent event) {

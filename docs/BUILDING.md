@@ -12,11 +12,11 @@
 
 Download the jars for a release from https://github.com/QGuo-ovo/mekanism-fabric-26.3/releases:
 
-- `mekanism-1.0.0.jar` — core (**required** for everything).
-- `mekanismgenerators-1.0.0.jar` — Generators addon (optional, requires core of the same version).
-- `mekanismtools-1.0.0.jar` — Tools addon (optional, requires core of the same version).
+- `mekanism-1.1.0.jar` — core (**required** for everything).
+- `mekanismgenerators-1.1.0.jar` — Generators addon (optional, requires core of the same version).
+- `mekanismtools-1.1.0.jar` — Tools addon (optional, requires core of the same version).
 
-Put `mekanism-1.0.0.jar`, any desired addons, and Fabric API for 26.3 into `.minecraft/mods` (or the dedicated server's `mods/`). Keep all Mekanism modules on the same version.
+Put `mekanism-1.1.0.jar`, any desired addons, and Fabric API for 26.3 into `.minecraft/mods` (or the dedicated server's `mods/`). Keep all Mekanism modules on the same version.
 
 Optional host mods are **not required** to launch: JEI (plus MezzConfig at runtime), EMI (**pf-emi** `3.0.0+26.3+fabric` fork was used for development), Jade, WTHIT (plus BadPackets at runtime), CC: Tweaked, and Trinkets Updated are detected when present. They are **never** bundled inside the mod jars.
 
@@ -31,8 +31,8 @@ The two addons depend on the core jar in their `libs/` folder. **No pre-existing
 ./gradlew build
 
 # 2. Copy the plain core jar (NOT -sources.jar) into both addons
-cp build/libs/mekanism-1.0.0.jar mekanism_generators/libs/mekanism-1.0.0.jar
-cp build/libs/mekanism-1.0.0.jar mekanism_tools/libs/mekanism-1.0.0.jar
+cp build/libs/mekanism-1.1.0.jar mekanism_generators/libs/mekanism-1.1.0.jar
+cp build/libs/mekanism-1.1.0.jar mekanism_tools/libs/mekanism-1.1.0.jar
 
 # 3. Addons
 (cd mekanism_generators && ./gradlew build)
@@ -40,9 +40,9 @@ cp build/libs/mekanism-1.0.0.jar mekanism_tools/libs/mekanism-1.0.0.jar
 ```
 
 Outputs (plain jars; `-sources.jar` is for reference only):
-- `build/libs/mekanism-1.0.0.jar`
-- `mekanism_generators/build/libs/mekanismgenerators-1.0.0.jar`
-- `mekanism_tools/build/libs/mekanismtools-1.0.0.jar`
+- `build/libs/mekanism-1.1.0.jar`
+- `mekanism_generators/build/libs/mekanismgenerators-1.1.0.jar`
+- `mekanism_tools/build/libs/mekanismtools-1.1.0.jar`
 
 ### Windows CMD (from repository root)
 
@@ -50,8 +50,8 @@ Outputs (plain jars; `-sources.jar` is for reference only):
 gradlew.bat build
 if not exist mekanism_generators\libs mkdir mekanism_generators\libs
 if not exist mekanism_tools\libs mkdir mekanism_tools\libs
-copy /Y build\libs\mekanism-1.0.0.jar mekanism_generators\libs\mekanism-1.0.0.jar
-copy /Y build\libs\mekanism-1.0.0.jar mekanism_tools\libs\mekanism-1.0.0.jar
+copy /Y build\libs\mekanism-1.1.0.jar mekanism_generators\libs\mekanism-1.1.0.jar
+copy /Y build\libs\mekanism-1.1.0.jar mekanism_tools\libs\mekanism-1.1.0.jar
 cd mekanism_generators && gradlew.bat build && cd ..
 cd mekanism_tools && gradlew.bat build && cd ..
 ```
@@ -62,15 +62,15 @@ Use `./gradlew.bat` explicitly in PowerShell so it does not pick the extensionle
 
 ```powershell
 .\gradlew.bat build
-Copy-Item build\libs\mekanism-1.0.0.jar mekanism_generators\libs\mekanism-1.0.0.jar
-Copy-Item build\libs\mekanism-1.0.0.jar mekanism_tools\libs\mekanism-1.0.0.jar
+Copy-Item build\libs\mekanism-1.1.0.jar mekanism_generators\libs\mekanism-1.1.0.jar
+Copy-Item build\libs\mekanism-1.1.0.jar mekanism_tools\libs\mekanism-1.1.0.jar
 Push-Location mekanism_generators; .\gradlew.bat build; Pop-Location
 Push-Location mekanism_tools; .\gradlew.bat build; Pop-Location
 ```
 
 ## Offline builds, hash-verified local libs, and slow networks
 
-`tools/fetch-libs.py` (Python 3 standard library only) downloads the exact 9 pinned `compileOnly` jars from the official Modrinth CDN and verifies their **size and SHA-1** (atomically replacing only verified downloads):
+`tools/fetch-libs.py` (Python 3 standard library only) downloads the exact 9 pinned `compileOnly` jars from the official Modrinth CDN and verifies their **size and SHA-256** (atomically replacing only verified downloads):
 
 ```bash
 python tools/fetch-libs.py            # fetch missing or hash-mismatched jars into libs/
@@ -94,9 +94,21 @@ Once `libs/` has these jars, Gradle uses them directly and contacts **no** Modri
 `.github/workflows/build.yml` runs on every push and pull request on `ubuntu-24.04` with Microsoft JDK 25:
 
 1. Validates the Gradle wrapper and checks out the repo.
-2. Runs `python3 tools/fetch-libs.py` to populate root `libs/` with SHA-1-verified `compileOnly` jars (this also exercises the script on every build).
-3. Runs `./gradlew build` for core, copies `mekanism-1.0.0.jar` into both addons' `libs/`, and runs `./gradlew build` in both `mekanism_generators` and `mekanism_tools`.
-4. Uploads a single `mekanism-fabric-26.3` workflow artifact containing the three plain mod jars (excluding `-sources.jar`).
+2. Runs `python3 tools/validate_project.py` to validate module versions, metadata, JSON resources, language keys, workflows, and repository hygiene.
+3. Runs `python3 tools/fetch-libs.py` and `python3 tools/fetch-libs.py --check` to populate and verify root `libs/` with SHA-256-verified `compileOnly` jars.
+4. Reads the version from `gradle.properties`, builds core, copies `mekanism-${VERSION}.jar` into both addons' `libs/`, and builds both addons.
+5. Generates `SHA256SUMS.txt`, validates all three plain mod jars and their checksums, then uploads the versioned `mekanism-fabric-26.3-${VERSION}` workflow artifact (excluding `-sources.jar`).
+
+## GitHub Releases
+
+`.github/workflows/release.yml` runs only for pushed `v*` tags. It verifies that the tag exactly matches `gradle.properties` (for example `v1.1.0`), repeats the clean three-module build and artifact validation, then publishes:
+
+- `mekanism-${VERSION}.jar`
+- `mekanismgenerators-${VERSION}.jar`
+- `mekanismtools-${VERSION}.jar`
+- `SHA256SUMS.txt`
+
+The workflow uses `CHANGELOG.md` as the release body. Published assets therefore always come from the tagged commit rather than from a local workstation build.
 
 ## Source regeneration notes (`tools/port.py`)
 

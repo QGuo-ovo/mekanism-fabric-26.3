@@ -166,6 +166,6 @@
     "minecraft": "~26.3",
     "java": ">=25",
     "fabric-api": "*",
-    "mekanism": ">=1.0.0"
+    "mekanism": ">=1.1.0"
   }
 }

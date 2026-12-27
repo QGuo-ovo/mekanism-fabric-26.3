@@ -3,10 +3,10 @@
 An unofficial Fabric port of **Mekanism: Generators** (heat, solar, advanced solar, wind, bio and gas burning generators, industrial turbine, fission reactor, fusion reactor,
 MekaSuit solar helmet / geothermal leggings modules) from [Mekanism](https://github.com/mekanism/Mekanism) (26.3 branch).
 
-This is a separate mod (id `mekanismgenerators`) that **depends on [Mekanism (Fabric Port)](https://github.com/joelyeen/mekanism_fabric)** (id `mekanism`), which provides the
+This is a separate mod (id `mekanismgenerators`) that **depends on [Mekanism (Fabric Port)](https://github.com/QGuo-ovo/mekanism-fabric-26.3)** (id `mekanism`), which provides the
 upstream Mekanism code and the NeoForge compat layer this module is written against.
 
-- Minecraft 26.3, Java 25, Fabric Loader 0.20.1, Fabric API 0.167.0+26.3, Loom 1.19-SNAPSHOT, Gradle 9.8.2
+- Minecraft 26.3, Java 25, Fabric Loader 0.20.1, Fabric API 0.167.0+26.3, Loom 1.19.7, Gradle 9.8.2
 
 ## IMPORTANT: building needs the base Mekanism jar in `libs/`
 
@@ -17,17 +17,17 @@ From the **repository root** (this project is `mekanism_generators/` inside it):
 ```bash
 # Git Bash / Linux / macOS
 ./gradlew build
-cp build/libs/mekanism-1.0.0.jar mekanism_generators/libs/mekanism-1.0.0.jar
+cp build/libs/mekanism-1.1.0.jar mekanism_generators/libs/mekanism-1.1.0.jar
 (cd mekanism_generators && ./gradlew build)
 ```
 
-On Windows CMD use `gradlew.bat build` and `copy /Y build\libs\mekanism-1.0.0.jar mekanism_generators\libs\` (from the repository root); in PowerShell use `.\gradlew.bat build` and `Copy-Item`. Output: `mekanism_generators/build/libs/mekanismgenerators-1.0.0.jar`.
+On Windows CMD use `gradlew.bat build` and `copy /Y build\libs\mekanism-1.1.0.jar mekanism_generators\libs\` (from the repository root); in PowerShell use `.\gradlew.bat build` and `Copy-Item`. Output: `mekanism_generators/build/libs/mekanismgenerators-1.1.0.jar`.
 
-- Use the plain jar, not `mekanism-1.0.0-sources.jar`. If you use another file name/version, set `mekanism_jar=libs/<name>.jar` in `gradle.properties` (or `-Pmekanism_jar=...`).
+- Use the plain jar, not `mekanism-1.1.0-sources.jar`. If you use another file name/version, set `mekanism_jar=libs/<name>.jar` in `gradle.properties` (or `-Pmekanism_jar=...`).
 - Optional `compileOnly` recipe-viewer APIs (JEI/EMI) come from the repository root `libs/`. If jars are missing there, `build.gradle` automatically fetches them from Modrinth Maven; for offline builds run `python tools/fetch-libs.py` at the repository root first (see `../docs/BUILDING.md`).
 - The base jar must contain the `mekanism_addon` hook described in **`docs/BASE-CHANGES.md`** (a few lines in the base project). Without it the game stops at startup with a message saying so.
 - `libs/*.jar` is git-ignored.
-- To play, put BOTH jars (`mekanism-1.0.0.jar`, `mekanismgenerators-1.0.0.jar`) and Fabric API for 26.3 into `mods/`.
+- To play, put BOTH jars (`mekanism-1.1.0.jar`, `mekanismgenerators-1.1.0.jar`) and Fabric API for 26.3 into `mods/`.
 
 ### Composite build (optional, experimental)
 
@@ -37,12 +37,12 @@ Instead of copying a jar you can let Gradle build the base project too (run insi
 ./gradlew build -Pmekanism_project=..
 ```
 
-`settings.gradle` then does `includeBuild(<path>)` and `build.gradle` depends on `io.github.joelyeen.mekanismfabric:mekanism:1.0.0` (substituted by the included build; adjust `mekanism_coordinates`
+`settings.gradle` then does `includeBuild(<path>)` and `build.gradle` depends on `io.github.joelyeen.mekanismfabric:mekanism:1.1.0` (substituted by the included build; adjust `mekanism_coordinates`
 in `gradle.properties` if group/name/version of the base differ). Not tested with Loom 1.19; if it misbehaves use the `libs/` jar, which is the supported way.
 
 ## How the build is set up (Loom 1.19, unobfuscated 26.x)
 
-- No remapping on 26.x, so the base mod is a plain `implementation files('libs/mekanism-1.0.0.jar')`. It is on compile and runtime classpath: the dev run loads both mods.
+- No remapping on 26.x, so the base mod is a plain `implementation files('libs/mekanism-1.1.0.jar')`. It is on compile and runtime classpath: the dev run loads both mods.
 - `loom:injected_interfaces`: the base mod makes vanilla classes implement its compat interfaces (`Level` -> `ILevelExtension`, `BlockEntity` -> `IBlockEntityExtension`, ...) through a block in its
   `fabric.mod.json`, and the generators code calls those injected methods. Loom does not reliably read that block from a dependency jar in an unobfuscated setup, so **the identical block is copied into this
   project's `fabric.mod.json`** (compile time only; at runtime it is metadata and the base mod's mixins implement the interfaces). When the base adds an injected interface, copy the entry here too, otherwise
@@ -55,7 +55,7 @@ in `gradle.properties` if group/name/version of the base differ). Not tested wit
 
 ```
 build.gradle, settings.gradle, gradle.properties, gradlew(.bat), gradle/wrapper   build files (libs/ jar dependency, Java 25)
-libs/                                  put mekanism-1.0.0.jar here
+libs/                                  put mekanism-1.1.0.jar here
 ported/java/mekanism/generators/**     generated by tools/port.py from upstream src/generators/java (147 files, committed: no Python needed to build)
 src/main/java/io/github/joelyeen/mekanismgenerators/
     MekanismGeneratorsFabric           main entrypoint: only verifies the base called the addon hook
@@ -97,7 +97,7 @@ The import rewrite rules in `tools/rewrites.json` must stay equal to the base pr
 
 ## Status
 
-Builds successfully with Gradle/Loom on Minecraft 26.3 (Java 25) via `libs/mekanism-1.0.0.jar` and loads on a Fabric 26.3 dedicated server together with the core and Tools mods.
+Builds successfully with Gradle/Loom on Minecraft 26.3 (Java 25) via `libs/mekanism-1.1.0.jar` and loads on a Fabric 26.3 dedicated server together with the core and Tools mods.
 Also compiles cleanly when resolving its optional JEI/EMI `compileOnly` APIs from Modrinth Maven (`-PforceRemoteIntegrations`).
 
 ## Known issues / not done
@@ -106,8 +106,8 @@ Also compiles cleanly when resolving its optional JEI/EMI `compileOnly` APIs fro
 - The wind generator mast and blades are drawn by a block entity renderer through the base OBJ support (no crumbling overlay, no AO, mast visible only inside renderer range).
 - The two generators MekaSuit modules get their icons from this mod's own `assets/mekanism/items/module.json` override (the base item model deliberately does not list them).
 - JEI (`GeneratorsJEI`) and EMI (`GeneratorsEmi`) plugins are ported and registered via `jei_mod_plugin` and `emi` entrypoints. At runtime, hosts are optional; JEI requires MezzConfig and EMI was developed against the community **pf-emi** fork. Deep GUI/rendering playtesting is still limited.
-- Unverified: dev `runClient` discovery and the composite build (`-Pmekanism_project=..`); building via `libs/mekanism-1.0.0.jar` is the verified path.
+- Unverified: dev `runClient` discovery and the composite build (`-Pmekanism_project=..`); building via `libs/mekanism-1.1.0.jar` is the verified path.
 
 ## License and credits
 
-MIT (see `LICENSE`). Mekanism: Generators is created by Aidan C. Brady and the Mekanism contributors; ported code remains under its original MIT license (`NOTICE.md`, `LICENSE.upstream`).
+MIT (see `LICENSE`). Mekanism: Generators is created by Aidan C. Brady and the Mekanism contributors; ported code remains under its original MIT license (`NOTICE.md`, `../LICENSE.upstream`).

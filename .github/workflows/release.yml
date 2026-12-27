@@ -1,0 +1,86 @@
+# Build and publish a GitHub Release from a pushed version tag.
+name: release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: checkout repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - name: validate gradle wrapper
+        uses: gradle/actions/wrapper-validation@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
+      - name: setup gradle
+        uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
+      - name: setup jdk
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          java-version: '25'
+          distribution: 'microsoft'
+      - name: validate tag and repository
+        run: |
+          set -euo pipefail
+          python3 tools/validate_project.py
+          VERSION="$(python3 -c 'from tools.validate_project import read_properties; print(read_properties(__import__("pathlib").Path("gradle.properties"))["version"])')"
+          test "${GITHUB_REF_NAME}" = "v${VERSION}"
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+      - name: fetch compileOnly integration jars (sha256 verified)
+        run: python3 tools/fetch-libs.py
+      - name: verify compileOnly integration jars
+        run: python3 tools/fetch-libs.py --check
+      - name: build core
+        run: >-
+          ./gradlew build --stacktrace
+          -Dorg.gradle.internal.http.connectionTimeout=60000
+          -Dorg.gradle.internal.http.socketTimeout=60000
+      - name: build addons against core jar
+        shell: bash
+        run: |
+          set -euo pipefail
+          CORE_JAR="build/libs/mekanism-${VERSION}.jar"
+          test -s "$CORE_JAR"
+          mkdir -p mekanism_generators/libs mekanism_tools/libs
+          cp "$CORE_JAR" mekanism_generators/libs/
+          cp "$CORE_JAR" mekanism_tools/libs/
+          (cd mekanism_generators && ./gradlew build --stacktrace -Dorg.gradle.internal.http.connectionTimeout=60000 -Dorg.gradle.internal.http.socketTimeout=60000)
+          (cd mekanism_tools && ./gradlew build --stacktrace -Dorg.gradle.internal.http.connectionTimeout=60000 -Dorg.gradle.internal.http.socketTimeout=60000)
+      - name: collect and validate release jars
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p build/artifacts
+          cp "build/libs/mekanism-${VERSION}.jar" build/artifacts/
+          cp "mekanism_generators/build/libs/mekanismgenerators-${VERSION}.jar" build/artifacts/
+          cp "mekanism_tools/build/libs/mekanismtools-${VERSION}.jar" build/artifacts/
+          (cd build/artifacts && sha256sum ./*.jar > SHA256SUMS.txt)
+          python3 tools/validate_project.py \
+            --jars "build/artifacts/mekanism-${VERSION}.jar" \
+              "build/artifacts/mekanismgenerators-${VERSION}.jar" \
+              "build/artifacts/mekanismtools-${VERSION}.jar" \
+            --checksums build/artifacts/SHA256SUMS.txt
+      - name: publish GitHub release
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: Mekanism 26.3 Fabric ${{ github.ref_name }}
+          body_path: CHANGELOG.md
+          draft: false
+          prerelease: false
+          make_latest: true
+          fail_on_unmatched_files: true
+          files: |
+            build/artifacts/mekanism-*.jar
+            build/artifacts/mekanismgenerators-*.jar
+            build/artifacts/mekanismtools-*.jar
+            build/artifacts/SHA256SUMS.txt

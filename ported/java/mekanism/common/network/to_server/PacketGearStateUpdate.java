@@ -31,15 +31,21 @@ public record PacketGearStateUpdate(GearType gearType, UUID uuid, boolean state)
 
     @Override
     public void handle(IPayloadContext context) {
+        UUID sender = context.player().getUUID();
+        //Gear state is authoritative for the sending player only. Never trust a client-supplied UUID here:
+        //otherwise a client could toggle another player's jetpack, scuba mask, or gravitational modulator.
+        if (!sender.equals(uuid)) {
+            return;
+        }
         switch (gearType) {
-            case JETPACK -> Mekanism.playerState.setJetpackState(uuid, state, false);
-            case SCUBA_MASK -> Mekanism.playerState.setScubaMaskState(uuid, state, false);
-            case GRAVITATIONAL_MODULATOR -> Mekanism.playerState.setGravitationalModulationState(uuid, state, false);
+            case JETPACK -> Mekanism.playerState.setJetpackState(sender, state, false);
+            case SCUBA_MASK -> Mekanism.playerState.setScubaMaskState(sender, state, false);
+            case GRAVITATIONAL_MODULATOR -> Mekanism.playerState.setGravitationalModulationState(sender, state, false);
         }
         //Inform all clients tracking the changed player
         //Note: We just resend all the data for the updated player as the packet size is about the same
         // and this allows us to separate the packet into a server to client and client to server packet
-        PacketDistributor.sendToPlayersTrackingEntity(context.player(), new PacketPlayerData(uuid));
+        PacketDistributor.sendToPlayersTrackingEntity(context.player(), new PacketPlayerData(sender));
     }
 
     public enum GearType {

@@ -36,7 +36,7 @@ public record PacketSetTileFrequency(boolean set, TypedIdentity data, BlockPos p
     @Override
     public void handle(IPayloadContext context) {
         Player player = context.player();
-        if (PacketUtils.blockEntity(context, pos) instanceof IFrequencyHandler frequencyHandler) {
+        if (PacketUtils.guiBlockEntity(context, pos) instanceof IFrequencyHandler frequencyHandler) {
             if (set) {
                 frequencyHandler.setFrequency(data.type(), data.data(), player.getUUID());
             } else {

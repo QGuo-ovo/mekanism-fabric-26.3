@@ -13,3 +13,25 @@ gradlew         text eol=lf
 
 # Java sources (including the generated ported/java trees) are always LF
 *.java          text eol=lf
+*.gradle        text eol=lf
+*.yml           text eol=lf
+*.yaml          text eol=lf
+
+# Text resources must be identical on Windows and Linux checkouts so release jars
+# remain byte-for-byte reproducible across platforms.
+*.json          text eol=lf
+*.json5         text eol=lf
+*.mcmeta        text eol=lf
+*.accesswidener text eol=lf
+*.txt           text eol=lf
+*.md            text eol=lf
+*.toml          text eol=lf
+*.properties    text eol=lf
+*.bbmodel       text eol=lf
+*.obj           text eol=lf
+*.mtl           text eol=lf
+*.fsh           text eol=lf
+*.vsh           text eol=lf
+*.glsl          text eol=lf
+*.zs            text eol=lf
+*.csv           text eol=lf

@@ -1858,6 +1858,132 @@
       "find": "            if (MekanismConfig.general.enableAlphaWarning.getAsBoolean()) {\n                player.sendSystemMessage(ALPHA_WARNING);\n            }\n",
       "replace": "",
       "why": "The Fabric port does not show Mekanism's upstream 'currently in alpha' chat warning when joining a world (it appeared twice)"
+    },
+    {
+      "file": "mekanism/common/network/PacketUtils.java",
+      "find": "import mekanism.common.Mekanism;\nimport mekanism.common.config.MekanismConfig;\nimport mekanism.common.content.filter.FilterManager;\nimport mekanism.common.lib.math.Range3D;\nimport mekanism.common.lib.transmitter.DynamicBufferedNetwork;\nimport mekanism.common.tile.component.TileComponentConfig;\n",
+      "replace": "import mekanism.common.Mekanism;\nimport mekanism.common.config.MekanismConfig;\nimport mekanism.common.content.filter.FilterManager;\nimport mekanism.common.inventory.container.tile.MekanismTileContainer;\nimport mekanism.common.lib.math.Range3D;\nimport mekanism.common.lib.transmitter.DynamicBufferedNetwork;\nimport mekanism.common.tile.component.TileComponentConfig;\n",
+      "why": "v1.1.0 audit: keep generated ported sources in sync with the committed Fabric fix",
+      "count": 1
+    },
+    {
+      "file": "mekanism/common/network/PacketUtils.java",
+      "find": "\n    @Nullable\n    public static TileComponentEjector ejector(IPayloadContext context, BlockPos pos) {\n        if (blockEntity(context, pos) instanceof ISideConfiguration sideConfig) {\n            return sideConfig.getEjector();\n        }\n        return null;\n",
+      "replace": "\n    @Nullable\n    public static TileComponentEjector ejector(IPayloadContext context, BlockPos pos) {\n        if (guiBlockEntity(context, pos) instanceof ISideConfiguration sideConfig) {\n            return sideConfig.getEjector();\n        }\n        return null;\n",
+      "why": "v1.1.0 audit: keep generated ported sources in sync with the committed Fabric fix",
+      "count": 1
+    },
+    {
+      "file": "mekanism/common/network/PacketUtils.java",
+      "find": "\n    @Nullable\n    public static TileComponentConfig config(IPayloadContext context, BlockPos pos) {\n        if (blockEntity(context, pos) instanceof ISideConfiguration sideConfig) {\n            return sideConfig.getConfig();\n        }\n        return null;\n",
+      "replace": "\n    @Nullable\n    public static TileComponentConfig config(IPayloadContext context, BlockPos pos) {\n        if (guiBlockEntity(context, pos) instanceof ISideConfiguration sideConfig) {\n            return sideConfig.getConfig();\n        }\n        return null;\n",
+      "why": "v1.1.0 audit: keep generated ported sources in sync with the committed Fabric fix",
+      "count": 1
+    },
+    {
+      "file": "mekanism/common/network/PacketUtils.java",
+      "find": "\n    @Nullable\n    public static FilterManager<?> filterManager(IPayloadContext context, BlockPos pos) {\n        if (blockEntity(context, pos) instanceof ITileFilterHolder<?> filterHolder) {\n            return filterHolder.getFilterManager();\n        }\n        return null;\n",
+      "replace": "\n    @Nullable\n    public static FilterManager<?> filterManager(IPayloadContext context, BlockPos pos) {\n        if (guiBlockEntity(context, pos) instanceof ITileFilterHolder<?> filterHolder) {\n            return filterHolder.getFilterManager();\n        }\n        return null;\n",
+      "why": "v1.1.0 audit: keep generated ported sources in sync with the committed Fabric fix",
+      "count": 1
+    },
+    {
+      "file": "mekanism/common/network/PacketUtils.java",
+      "find": "        }\n        io.github.joelyeen.mekanismfabric.compat.Diag.event(\"packet-block-entity-denied\", \"packet from {} for {} dropped: {}\", player.getName().getString(), pos, blockEntity == null ? \"no block entity at that position\" : \"security denies access to \" + blockEntity.getClass().getSimpleName());\n        return null;\n    }\n\n    @Nullable\n",
+      "replace": "        }\n        io.github.joelyeen.mekanismfabric.compat.Diag.event(\"packet-block-entity-denied\", \"packet from {} for {} dropped: {}\", player.getName().getString(), pos, blockEntity == null ? \"no block entity at that position\" : \"security denies access to \" + blockEntity.getClass().getSimpleName());\n        return null;\n    }\n\n    /**\n     * Resolve a tile for a client-originated GUI action. Security alone is not enough: a\n     * crafted packet must not be able to operate on a machine across the world or while a\n     * different container is open.\n     */\n    @Nullable\n    public static BlockEntity guiBlockEntity(IPayloadContext context, BlockPos pos) {\n        BlockEntity blockEntity = blockEntity(context, pos);\n        if (blockEntity == null) {\n            return null;\n        }\n        Player player = context.player();\n        double maxDistanceSqr = 64D;//Matches vanilla container interaction reach (8 blocks)\n        if (player.distanceToSqr(pos.getX() + 0.5D, pos.getY() + 0.5D, pos.getZ() + 0.5D) > maxDistanceSqr) {\n            if (io.github.joelyeen.mekanismfabric.compat.Diag.isEnabled()) {\n                io.github.joelyeen.mekanismfabric.compat.Diag.event(\"packet-gui-denied\", \"packet from {} for {} dropped: target is out of reach\", player.getName().getString(), pos);\n            }\n            return null;\n        }\n        if (!(player.containerMenu instanceof MekanismTileContainer<?> container) || container.getTileEntity() != blockEntity) {\n            if (io.github.joelyeen.mekanismfabric.compat.Diag.isEnabled()) {\n                io.github.joelyeen.mekanismfabric.compat.Diag.event(\"packet-gui-denied\", \"packet from {} for {} dropped: active container does not own target tile\", player.getName().getString(), pos);\n            }\n            return null;\n        }\n        return blockEntity;\n    }\n\n    @Nullable\n",
+      "why": "v1.1.0 audit: keep generated ported sources in sync with the committed Fabric fix",
+      "count": 1
+    },
+    {
+      "file": "mekanism/common/network/to_server/PacketAddTrusted.java",
+      "find": "    @Override\n    public void handle(IPayloadContext context) {\n        Player player = context.player();\n        if (!name.isEmpty() && InputValidator.test(name, InputValidator.USERNAME) && PacketUtils.blockEntity(context, pos) instanceof TileEntitySecurityDesk desk\n            && IBlockSecurityUtils.INSTANCE.canAccess(player, player.level(), pos, desk)) {\n            desk.addTrusted(name);\n        }\n",
+      "replace": "    @Override\n    public void handle(IPayloadContext context) {\n        Player player = context.player();\n        if (!name.isEmpty() && InputValidator.test(name, InputValidator.USERNAME) && PacketUtils.guiBlockEntity(context, pos) instanceof TileEntitySecurityDesk desk\n            && IBlockSecurityUtils.INSTANCE.canAccess(player, player.level(), pos, desk)) {\n            desk.addTrusted(name);\n        }\n",
+      "why": "v1.1.0 audit: keep generated ported sources in sync with the committed Fabric fix",
+      "count": 1
+    },
+    {
+      "file": "mekanism/common/network/to_server/PacketGearStateUpdate.java",
+      "find": "\n    @Override\n    public void handle(IPayloadContext context) {\n        switch (gearType) {\n            case JETPACK -> Mekanism.playerState.setJetpackState(uuid, state, false);\n            case SCUBA_MASK -> Mekanism.playerState.setScubaMaskState(uuid, state, false);\n            case GRAVITATIONAL_MODULATOR -> Mekanism.playerState.setGravitationalModulationState(uuid, state, false);\n        }\n        //Inform all clients tracking the changed player\n        //Note: We just resend all the data for the updated player as the packet size is about the same\n        // and this allows us to separate the packet into a server to client and client to server packet\n        PacketDistributor.sendToPlayersTrackingEntity(context.player(), new PacketPlayerData(uuid));\n    }\n\n    public enum GearType {\n",
+      "replace": "\n    @Override\n    public void handle(IPayloadContext context) {\n        UUID sender = context.player().getUUID();\n        //Gear state is authoritative for the sending player only. Never trust a client-supplied UUID here:\n        //otherwise a client could toggle another player's jetpack, scuba mask, or gravitational modulator.\n        if (!sender.equals(uuid)) {\n            return;\n        }\n        switch (gearType) {\n            case JETPACK -> Mekanism.playerState.setJetpackState(sender, state, false);\n            case SCUBA_MASK -> Mekanism.playerState.setScubaMaskState(sender, state, false);\n            case GRAVITATIONAL_MODULATOR -> Mekanism.playerState.setGravitationalModulationState(sender, state, false);\n        }\n        //Inform all clients tracking the changed player\n        //Note: We just resend all the data for the updated player as the packet size is about the same\n        // and this allows us to separate the packet into a server to client and client to server packet\n        PacketDistributor.sendToPlayersTrackingEntity(context.player(), new PacketPlayerData(sender));\n    }\n\n    public enum GearType {\n",
+      "why": "v1.1.0 audit: keep generated ported sources in sync with the committed Fabric fix",
+      "count": 1
+    },
+    {
+      "file": "mekanism/common/network/to_server/PacketGuiInteract.java",
+      "find": "    public void handle(IPayloadContext context) {\n        Player player = context.player();\n        Level level = player.level();\n        if (PacketUtils.blockEntity(context, pos) instanceof TileEntityMekanism tile) {\n            interaction.consume(level, tile, player, extra);\n        }\n    }\n",
+      "replace": "    public void handle(IPayloadContext context) {\n        Player player = context.player();\n        Level level = player.level();\n        if (PacketUtils.guiBlockEntity(context, pos) instanceof TileEntityMekanism tile) {\n            interaction.consume(level, tile, player, extra);\n        }\n    }\n",
+      "why": "v1.1.0 audit: keep generated ported sources in sync with the committed Fabric fix",
+      "count": 1
+    },
+    {
+      "file": "mekanism/common/network/to_server/PacketRemoveModule.java",
+      "find": "    @Override\n    public void handle(IPayloadContext context) {\n        Player player = context.player();\n        if (PacketUtils.blockEntity(context, pos) instanceof TileEntityModificationStation tile) {\n            tile.removeModule(player, moduleType, removeAll);\n        }\n    }\n",
+      "replace": "    @Override\n    public void handle(IPayloadContext context) {\n        Player player = context.player();\n        if (PacketUtils.guiBlockEntity(context, pos) instanceof TileEntityModificationStation tile) {\n            tile.removeModule(player, moduleType, removeAll);\n        }\n    }\n",
+      "why": "v1.1.0 audit: keep generated ported sources in sync with the committed Fabric fix",
+      "count": 1
+    },
+    {
+      "file": "mekanism/common/network/to_server/PacketRemoveUpgrade.java",
+      "find": "    @Override\n    public void handle(IPayloadContext context) {\n        Player player = context.player();\n        BlockEntity tile = PacketUtils.blockEntity(context, pos);\n        if (tile instanceof IUpgradeTile upgradeTile && upgradeTile.supportsUpgrades()) {\n            TileComponentUpgrade component = upgradeTile.getComponent();\n            if (component != null) {//Should never be null here\n",
+      "replace": "    @Override\n    public void handle(IPayloadContext context) {\n        Player player = context.player();\n        BlockEntity tile = PacketUtils.guiBlockEntity(context, pos);\n        if (tile instanceof IUpgradeTile upgradeTile && upgradeTile.supportsUpgrades()) {\n            TileComponentUpgrade component = upgradeTile.getComponent();\n            if (component != null) {//Should never be null here\n",
+      "why": "v1.1.0 audit: keep generated ported sources in sync with the committed Fabric fix",
+      "count": 1
+    },
+    {
+      "file": "mekanism/common/network/to_server/PacketTileGuiInteractItem.java",
+      "find": "    @Override\n    public void handle(IPayloadContext context) {\n        Player player = context.player();\n        if (PacketUtils.blockEntity(context, pos) instanceof TileEntityMekanism tile) {\n            itemInteraction.consume(tile, player, extraItem);\n        }\n    }\n",
+      "replace": "    @Override\n    public void handle(IPayloadContext context) {\n        Player player = context.player();\n        if (PacketUtils.guiBlockEntity(context, pos) instanceof TileEntityMekanism tile) {\n            itemInteraction.consume(tile, player, extraItem);\n        }\n    }\n",
+      "why": "v1.1.0 audit: keep generated ported sources in sync with the committed Fabric fix",
+      "count": 1
+    },
+    {
+      "file": "mekanism/common/network/to_server/button/PacketTileButtonPress.java",
+      "find": "    @Override\n    public void handle(IPayloadContext context) {\n        Player player = context.player();\n        if (PacketUtils.blockEntity(context, pos) instanceof TileEntityMekanism tile) {\n            player.openMenu(buttonClicked.getProvider(tile));\n        }\n    }\n",
+      "replace": "    @Override\n    public void handle(IPayloadContext context) {\n        Player player = context.player();\n        if (PacketUtils.guiBlockEntity(context, pos) instanceof TileEntityMekanism tile) {\n            player.openMenu(buttonClicked.getProvider(tile));\n        }\n    }\n",
+      "why": "v1.1.0 audit: keep generated ported sources in sync with the committed Fabric fix",
+      "count": 1
+    },
+    {
+      "file": "mekanism/common/network/to_server/frequency/PacketSetTileFrequency.java",
+      "find": "    @Override\n    public void handle(IPayloadContext context) {\n        Player player = context.player();\n        if (PacketUtils.blockEntity(context, pos) instanceof IFrequencyHandler frequencyHandler) {\n            if (set) {\n                frequencyHandler.setFrequency(data.type(), data.data(), player.getUUID());\n            } else {\n",
+      "replace": "    @Override\n    public void handle(IPayloadContext context) {\n        Player player = context.player();\n        if (PacketUtils.guiBlockEntity(context, pos) instanceof IFrequencyHandler frequencyHandler) {\n            if (set) {\n                frequencyHandler.setFrequency(data.type(), data.data(), player.getUUID());\n            } else {\n",
+      "why": "v1.1.0 audit: keep generated ported sources in sync with the committed Fabric fix",
+      "count": 1
+    },
+    {
+      "file": "mekanism/common/network/to_server/qio/PacketQIOFillCraftingWindow.java",
+      "find": "import java.util.UUID;\nimport mekanism.common.Mekanism;\nimport mekanism.common.content.qio.QIOCraftingTransferHelper.SingularItemTypeSource;\nimport mekanism.common.content.qio.QIOServerCraftingTransferHandler;\nimport mekanism.common.inventory.container.QIOItemViewerContainer;\nimport mekanism.common.network.IMekanismPacket;\n",
+      "replace": "import java.util.UUID;\nimport mekanism.common.Mekanism;\nimport mekanism.common.content.qio.QIOCraftingTransferHelper.SingularItemTypeSource;\nimport mekanism.common.content.qio.QIOCraftingWindow;\nimport mekanism.common.content.qio.QIOServerCraftingTransferHandler;\nimport mekanism.common.inventory.container.QIOItemViewerContainer;\nimport mekanism.common.network.IMekanismPacket;\n",
+      "why": "v1.1.0 audit: keep generated ported sources in sync with the committed Fabric fix",
+      "count": 1
+    },
+    {
+      "file": "mekanism/common/network/to_server/qio/PacketQIOFillCraftingWindow.java",
+      "find": "import net.minecraft.network.protocol.common.custom.CustomPacketPayload;\nimport net.minecraft.resources.ResourceKey;\nimport net.minecraft.world.entity.player.Player;\nimport net.minecraft.world.item.crafting.CraftingRecipe;\nimport net.minecraft.world.item.crafting.Recipe;\nimport net.minecraft.world.item.crafting.RecipeHolder;\n",
+      "replace": "import net.minecraft.network.protocol.common.custom.CustomPacketPayload;\nimport net.minecraft.resources.ResourceKey;\nimport net.minecraft.world.entity.player.Player;\nimport net.minecraft.world.item.Item;\nimport net.minecraft.world.item.crafting.CraftingRecipe;\nimport net.minecraft.world.item.crafting.Recipe;\nimport net.minecraft.world.item.crafting.RecipeHolder;\n",
+      "why": "v1.1.0 audit: keep generated ported sources in sync with the committed Fabric fix",
+      "count": 1
+    },
+    {
+      "file": "mekanism/common/network/to_server/qio/PacketQIOFillCraftingWindow.java",
+      "find": "                                          Byte2ObjectMap<List<SingularItemTypeSource>> sources, int transferId) implements IMekanismPacket {\n\n    public static final CustomPacketPayload.Type<PacketQIOFillCraftingWindow> TYPE = new CustomPacketPayload.Type<>(Mekanism.rl(\"fill_qio\"));\n    private static final StreamCodec<ByteBuf, ResourceKey<Recipe<?>>> RECIPE_ID_CODEC = ResourceKey.streamCodec(Registries.RECIPE);\n    public static final StreamCodec<ByteBuf, PacketQIOFillCraftingWindow> STREAM_CODEC = StreamCodec.ofMember(PacketQIOFillCraftingWindow::write, PacketQIOFillCraftingWindow::decode);\n\n",
+      "replace": "                                          Byte2ObjectMap<List<SingularItemTypeSource>> sources, int transferId) implements IMekanismPacket {\n\n    public static final CustomPacketPayload.Type<PacketQIOFillCraftingWindow> TYPE = new CustomPacketPayload.Type<>(Mekanism.rl(\"fill_qio\"));\n    private static final int MAX_TARGET_SLOTS = QIOCraftingWindow.SLOTS_PER_WINDOW;\n    private static final int MAX_SOURCE_SLOT = MAX_TARGET_SLOTS + 36 - 1;//Crafting grid + hotbar + main inventory\n    private static final int MAX_SUB_SOURCES = 1;//The current protocol always transfers each target from one source\n    private static final int MAX_TRANSFER_COUNT = MAX_TARGET_SLOTS * Item.ABSOLUTE_MAX_STACK_SIZE;\n    private static final StreamCodec<ByteBuf, ResourceKey<Recipe<?>>> RECIPE_ID_CODEC = ResourceKey.streamCodec(Registries.RECIPE);\n    public static final StreamCodec<ByteBuf, PacketQIOFillCraftingWindow> STREAM_CODEC = StreamCodec.ofMember(PacketQIOFillCraftingWindow::write, PacketQIOFillCraftingWindow::decode);\n\n",
+      "why": "v1.1.0 audit: keep generated ported sources in sync with the committed Fabric fix",
+      "count": 1
+    },
+    {
+      "file": "mekanism/common/network/to_server/qio/PacketQIOFillCraftingWindow.java",
+      "find": "        ResourceKey<Recipe<?>> recipeID = RECIPE_ID_CODEC.decode(buffer);\n        boolean transferMultiple = buffer.readBoolean();\n        boolean rejectToInventory = buffer.readBoolean();\n        byte slotCount = buffer.readByte();\n        Byte2ObjectMap<List<SingularItemTypeSource>> sources = new Byte2ObjectArrayMap<>(slotCount);\n        for (byte slot = 0; slot < slotCount; slot++) {\n            byte targetSlot = buffer.readByte();\n            int subSourceCount = transferMultiple ? ByteBufCodecs.VAR_INT.decode(buffer) : 1;\n            List<SingularItemTypeSource> slotSources = new ArrayList<>(subSourceCount);\n            sources.put(targetSlot, slotSources);\n            for (int i = 0; i < subSourceCount; i++) {\n                byte sourceSlot = buffer.readByte();\n                int count = transferMultiple ? ByteBufCodecs.VAR_INT.decode(buffer) : 1;\n                if (sourceSlot == -1) {\n                    slotSources.add(new SingularItemTypeSource(UUIDUtil.STREAM_CODEC.decode(buffer), count));\n                } else {\n                    slotSources.add(new SingularItemTypeSource(sourceSlot, count));\n                }\n            }\n        }\n        int transferId = ByteBufCodecs.INT.decode(buffer);\n        return new PacketQIOFillCraftingWindow(recipeID, transferMultiple, rejectToInventory, sources, transferId);\n    }\n}",
+      "replace": "        ResourceKey<Recipe<?>> recipeID = RECIPE_ID_CODEC.decode(buffer);\n        boolean transferMultiple = buffer.readBoolean();\n        boolean rejectToInventory = buffer.readBoolean();\n        int slotCount = buffer.readUnsignedByte();\n        if (slotCount > MAX_TARGET_SLOTS) {\n            throw invalidPacket(\"too many target slots: \" + slotCount);\n        }\n        Byte2ObjectMap<List<SingularItemTypeSource>> sources = new Byte2ObjectArrayMap<>(slotCount);\n        for (int slot = 0; slot < slotCount; slot++) {\n            int targetSlot = buffer.readUnsignedByte();\n            if (targetSlot >= MAX_TARGET_SLOTS || sources.containsKey((byte) targetSlot)) {\n                throw invalidPacket(\"invalid or duplicate target slot: \" + targetSlot);\n            }\n            int subSourceCount = transferMultiple ? ByteBufCodecs.VAR_INT.decode(buffer) : 1;\n            if (subSourceCount != MAX_SUB_SOURCES) {\n                throw invalidPacket(\"invalid sub-source count: \" + subSourceCount);\n            }\n            List<SingularItemTypeSource> slotSources = new ArrayList<>(MAX_SUB_SOURCES);\n            for (int i = 0; i < subSourceCount; i++) {\n                int sourceSlot = buffer.readByte();\n                if (sourceSlot < -1 || sourceSlot > MAX_SOURCE_SLOT) {\n                    throw invalidPacket(\"invalid source slot: \" + sourceSlot);\n                }\n                int count = transferMultiple ? ByteBufCodecs.VAR_INT.decode(buffer) : 1;\n                if (count <= 0 || count > MAX_TRANSFER_COUNT) {\n                    throw invalidPacket(\"invalid transfer count: \" + count);\n                }\n                if (sourceSlot == -1) {\n                    slotSources.add(new SingularItemTypeSource(UUIDUtil.STREAM_CODEC.decode(buffer), count));\n                } else {\n                    slotSources.add(new SingularItemTypeSource((byte) sourceSlot, count));\n                }\n            }\n            sources.put((byte) targetSlot, slotSources);\n        }\n        int transferId = ByteBufCodecs.INT.decode(buffer);\n        if (buffer.readableBytes() != 0) {\n            throw invalidPacket(\"unexpected trailing bytes: \" + buffer.readableBytes());\n        }\n        return new PacketQIOFillCraftingWindow(recipeID, transferMultiple, rejectToInventory, sources, transferId);\n    }\n\n    private static IllegalArgumentException invalidPacket(String reason) {\n        return new IllegalArgumentException(\"Invalid QIO crafting transfer packet: \" + reason);\n    }\n}\n",
+      "why": "v1.1.0 audit: keep generated ported sources in sync with the committed Fabric fix",
+      "count": 1
+    },
+    {
+      "file": "mekanism/common/lib/transaction/SimpleDoubleJournal.java",
+      "find": "    protected void revertToSnapshot(Double snapshot) {\n        this.value = snapshot;\n    }\n}",
+      "replace": "    protected void revertToSnapshot(Double snapshot) {\n        this.value = snapshot;\n    }\n}\n",
+      "why": "v1.1.0 audit: normalize final newline",
+      "count": 1
     }
   ],
   "exclude": [

@@ -77,7 +77,7 @@ public record PacketGuiInteract(GuiInteraction interaction, BlockPos pos, int ex
     public void handle(IPayloadContext context) {
         Player player = context.player();
         Level level = player.level();
-        if (PacketUtils.blockEntity(context, pos) instanceof TileEntityMekanism tile) {
+        if (PacketUtils.guiBlockEntity(context, pos) instanceof TileEntityMekanism tile) {
             interaction.consume(level, tile, player, extra);
         }
     }

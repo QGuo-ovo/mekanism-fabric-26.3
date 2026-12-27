@@ -182,7 +182,6 @@ public class MekanismEmi implements EmiPlugin {
 
     @Override
     public void register(EmiRegistry registry) {
-        MekanismEmiScreenHooks.init();
         CHEMICAL_SERIALIZER.addEmiStacks(registry);
 
         //Note: We have to add these as generic and then instance check the class so that we can have them be generic across our classes

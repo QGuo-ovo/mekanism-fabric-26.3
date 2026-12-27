@@ -33,7 +33,7 @@ public record PacketRemoveUpgrade(BlockPos pos, Holder<Upgrade> upgradeType, boo
     @Override
     public void handle(IPayloadContext context) {
         Player player = context.player();
-        BlockEntity tile = PacketUtils.blockEntity(context, pos);
+        BlockEntity tile = PacketUtils.guiBlockEntity(context, pos);
         if (tile instanceof IUpgradeTile upgradeTile && upgradeTile.supportsUpgrades()) {
             TileComponentUpgrade component = upgradeTile.getComponent();
             if (component != null) {//Should never be null here

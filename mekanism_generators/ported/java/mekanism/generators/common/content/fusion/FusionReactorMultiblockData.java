@@ -174,8 +174,11 @@ public class FusionReactorMultiblockData extends MultiblockData {
                 return true;
             }
             ResourceHandler<ChemicalResource> handler = Capabilities.CHEMICAL.getCapability(ItemAccessUtils.sideEffectFreeAccess(itemType));
-            io.github.joelyeen.mekanismfabric.compat.Diag.event("fusion-slot", "hohlraum slot insert check ({}): {} handler {} full {}", automationType, itemType, handler, handler != null && ResourceHandlerUtil.isFull(handler));
-            return handler != null && ResourceHandlerUtil.isFull(handler);
+            boolean full = handler != null && ResourceHandlerUtil.isFull(handler);
+            if (io.github.joelyeen.mekanismfabric.compat.Diag.isEnabled()) {
+                io.github.joelyeen.mekanismfabric.compat.Diag.event("fusion-slot", "hohlraum slot insert check ({}): {} handler {} full {}", automationType, itemType, handler, full);
+            }
+            return full;
         }, itemType -> itemType.has(GeneratorsDataComponents.REACTION_STARTER), this, 85, 39));
     }
 
@@ -235,7 +238,9 @@ public class FusionReactorMultiblockData extends MultiblockData {
             //Only thermal transfer happens unless we're hot enough to burn.
             if (getPlasmaTemp() >= BURN_TEMPERATURE) {
                 ChemicalResource fusionFuel = ChemicalUtils.getResource(registryAccess, ChemicalIds.FUSION_FUEL);
-                io.github.joelyeen.mekanismfabric.compat.Diag.event("fusion-ignite", "plasma {} reached the burn temperature: fusion fuel chemical {} (empty: {}), burning {}, hohlraum slot {} x{}", getPlasmaTemp(), fusionFuel, fusionFuel.isEmpty(), isBurning(), reactorSlot.resource(), reactorSlot.amountAsInt());
+                if (io.github.joelyeen.mekanismfabric.compat.Diag.isEnabled()) {
+                    io.github.joelyeen.mekanismfabric.compat.Diag.event("fusion-ignite", "plasma {} reached the burn temperature: fusion fuel chemical {} (empty: {}), burning {}, hohlraum slot {} x{}", getPlasmaTemp(), fusionFuel, fusionFuel.isEmpty(), isBurning(), reactorSlot.resource(), reactorSlot.amountAsInt());
+                }
                 if (!fusionFuel.isEmpty()) {
                     //If we're not burning, yet we need a hohlraum to ignite
                     if (!isBurning()) {
@@ -316,9 +321,11 @@ public class FusionReactorMultiblockData extends MultiblockData {
     }
 
     private void vaporiseHohlraum(TransactionContext transaction, ChemicalResource fuelType) {
-        boolean diagStarter = reactorSlot.resource().has(GeneratorsDataComponents.REACTION_STARTER);
-        ResourceHandler<ChemicalResource> diagHandler = diagStarter ? Capabilities.CHEMICAL.getCapability(reactorSlot.asItemAccess()) : null;
-        io.github.joelyeen.mekanismfabric.compat.Diag.event("fusion-ignite", "vaporise hohlraum: slot {} has reaction starter {}, chemical handler {}, full {}, fuel tank needs {}", reactorSlot.resource(), diagStarter, diagHandler, diagHandler != null && ResourceHandlerUtil.isFull(diagHandler), fuelTank.getNeededAsInt(ChemicalResource.EMPTY));
+        if (io.github.joelyeen.mekanismfabric.compat.Diag.isEnabled()) {
+            boolean diagStarter = reactorSlot.resource().has(GeneratorsDataComponents.REACTION_STARTER);
+            ResourceHandler<ChemicalResource> diagHandler = diagStarter ? Capabilities.CHEMICAL.getCapability(reactorSlot.asItemAccess()) : null;
+            io.github.joelyeen.mekanismfabric.compat.Diag.event("fusion-ignite", "vaporise hohlraum: slot {} has reaction starter {}, chemical handler {}, full {}, fuel tank needs {}", reactorSlot.resource(), diagStarter, diagHandler, diagHandler != null && ResourceHandlerUtil.isFull(diagHandler), fuelTank.getNeededAsInt(ChemicalResource.EMPTY));
+        }
         if (reactorSlot.resource().has(GeneratorsDataComponents.REACTION_STARTER)) {
             ResourceHandler<ChemicalResource> handler = AutomatedResourceHandler.manual(Capabilities.CHEMICAL.getCapability(reactorSlot.asItemAccess()));
             if (handler != null && ResourceHandlerUtil.isFull(handler)) {
