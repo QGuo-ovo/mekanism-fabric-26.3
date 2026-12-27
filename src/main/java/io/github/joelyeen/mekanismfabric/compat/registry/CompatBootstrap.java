@@ -78,6 +78,7 @@ public final class CompatBootstrap {
         net.fabricmc.fabric.api.recipe.v1.ingredient.CustomIngredientSerializer.register(io.github.joelyeen.mekanismfabric.compat.crafting.CompoundIngredient.SERIALIZER);
         net.fabricmc.fabric.api.recipe.v1.ingredient.CustomIngredientSerializer.register(io.github.joelyeen.mekanismfabric.compat.crafting.DifferenceIngredient.SERIALIZER);
         net.fabricmc.fabric.api.recipe.v1.ingredient.CustomIngredientSerializer.register(io.github.joelyeen.mekanismfabric.compat.crafting.DataComponentIngredient.SERIALIZER);
+        syncRecipeSerializers();
         //Capabilities are registered once everything else exists, like NeoForge does
         MOD_BUS.post(new RegisterCapabilitiesEvent());
         //No provider can be added after RegisterCapabilitiesEvent, so freeze the registry for lock free and allocation free queries
@@ -102,5 +103,21 @@ public final class CompatBootstrap {
 
     private static void fire(Registry<?> registry) {
         MOD_BUS.post(new RegisterEvent(registry.key(), registry));
+    }
+
+    /**
+     * Fabric only syncs recipes to clients for serializers that explicitly opt in through
+     * {@link net.fabricmc.fabric.api.recipe.v1.sync.RecipeSynchronization#synchronizeRecipeSerializer}. Without this, the client's synced
+     * recipe map (which JEI and other recipe viewers read for vanilla categories such as crafting) lacks every Mekanism recipe that uses a
+     * custom serializer, including the wrapped shaped crafting recipes of machines, factories and energy cubes ({@code mek_data}).
+     */
+    private static void syncRecipeSerializers() {
+        Registry<net.minecraft.world.item.crafting.RecipeSerializer<?>> serializers = BuiltInRegistries.RECIPE_SERIALIZER;
+        for (net.minecraft.world.item.crafting.RecipeSerializer<?> serializer : serializers) {
+            Identifier id = serializers.getKey(serializer);
+            if (id != null && id.getNamespace().startsWith("mekanism") && serializer.streamCodec() != null) {
+                net.fabricmc.fabric.api.recipe.v1.sync.RecipeSynchronization.synchronizeRecipeSerializer(serializer);
+            }
+        }
     }
 }

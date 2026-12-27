@@ -141,6 +141,19 @@ public class DeferredHolder<R, T extends R> implements Supplier<T>, Holder<R> {
     }
 
     /**
+     * Replaces a {@link DeferredHolder} with the registry's real {@link Holder.Reference}. Vanilla codecs (item stacks, item stack templates,
+     * slot displays) only accept reference holders and otherwise fail with "Unregistered holder", so anything that stores a holder in a
+     * vanilla object must resolve it first. Other holders are returned unchanged.
+     */
+    @SuppressWarnings("unchecked")
+    public static <T> Holder<T> registryHolder(Holder<T> holder) {
+        if (holder instanceof DeferredHolder<?, ?> deferred && deferred.isBound()) {
+            return (Holder<T>) deferred.holder();
+        }
+        return holder;
+    }
+
+    /**
      * Called by {@link DeferredRegister} once the value has actually been registered.
      */
     @SuppressWarnings("unchecked")

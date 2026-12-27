@@ -54,7 +54,9 @@
 		"ResultSlotCraftedMixin",
 		"LevelEntityTickMixin",
 		"ChunkMapTicketLevelMixin",
-		"LevelChunkUpdateTagMixin"
+		"LevelChunkUpdateTagMixin",
+		"ItemStackHolderMixin",
+		"ItemStackTemplateHolderMixin"
 	],
 	"client": [
 		"FlamethrowerFirstPersonMixin",
