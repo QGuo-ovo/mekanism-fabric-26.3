@@ -30,6 +30,7 @@
 ### 验证
 
 - 核心、Generators、Tools 三模块离线构建通过。
+- 本地构建与全新干净工作树构建的三个 jar SHA-256 完全一致，可复现构建验证通过。
 - 11,000+ JSON/资源文件解析、语言键、工作流固定版本、jar 法律文件与制品校验通过。
 - 发布资产包含三个 plain jar 与 `SHA256SUMS.txt`。
 - 本轮修改的移植源码已同步回 `tools/rewrites.json` 与 Generators 补丁规则，并通过严格再生成对照。
