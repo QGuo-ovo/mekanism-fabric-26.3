@@ -10,3 +10,6 @@ gradlew         text eol=lf
 # Unix shell and Python scripts should keep LF on Windows checkouts too
 *.sh            text eol=lf
 *.py            text eol=lf
+
+# Java sources (including the generated ported/java trees) are always LF
+*.java          text eol=lf

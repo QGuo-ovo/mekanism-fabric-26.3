@@ -66,3 +66,8 @@ libs/*.jar
 /jar/
 .workbuddy/
 ported/clean-files.txt
+
+# python caches and stray logs
+__pycache__/
+*.pyc
+*.log

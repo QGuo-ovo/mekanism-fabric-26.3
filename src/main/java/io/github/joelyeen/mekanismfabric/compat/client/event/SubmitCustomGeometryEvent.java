@@ -5,7 +5,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.state.level.LevelRenderState;
 
-/** Lets mods submit extra world geometry. Not posted yet. */
+/** Lets mods submit extra world geometry. Posted from {@code ClientEffects} via Fabric's {@code LevelRenderEvents.COLLECT_SUBMITS}. */
 public class SubmitCustomGeometryEvent extends Event {
 
     private final LevelRenderState levelRenderState;

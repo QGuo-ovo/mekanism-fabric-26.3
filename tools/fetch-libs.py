@@ -23,7 +23,9 @@ import http.client
 import json
 import os
 import sys
+import threading
 import time
+import uuid
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -57,8 +59,14 @@ def resolve_official_url(version_id):
     """Fallback lookup via Modrinth version metadata if a hardcoded CDN URL ever 404s."""
     api = "https://api.modrinth.com/v2/version/{}".format(version_id)
     req = urllib.request.Request(api, headers={"User-Agent": USER_AGENT})
-    with urllib.request.urlopen(req, timeout=30) as resp:
-        meta = json.load(resp)
+    try:
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            meta = json.load(resp)
+    except (urllib.error.URLError, OSError, http.client.HTTPException, TimeoutError, ValueError):
+        # Bad JSON or a network error just means "no fallback URL"; the download loop reports the real failure
+        return None
+    if not isinstance(meta, dict):
+        return None
     files = meta.get("files", [])
     if not files:
         return None
@@ -89,7 +97,8 @@ def download_one(artifact, target_dir, retries, timeout):
         return True, filename, "already present (sha1 verified)"
 
     urls = [artifact_url(project_id, version_id, url_filename)]
-    part = target_dir / (filename + ".part")
+    # Unique scratch name so two concurrent runs (or leftover files from a crashed run) never clobber each other
+    part = target_dir / (filename + ".part.{}.{}.{}".format(os.getpid(), threading.get_ident(), uuid.uuid4().hex[:8]))
     last_error = None
     for attempt in range(1, retries + 1):
         try:
@@ -112,6 +121,8 @@ def download_one(artifact, target_dir, retries, timeout):
                     out.write(chunk)
                     h.update(chunk)
                     written += len(chunk)
+                    if written > expected_size:
+                        raise IOError("download larger than expected: > {} bytes".format(expected_size))
             if written != expected_size:
                 raise IOError("incomplete download: {} != {} bytes".format(written, expected_size))
             if h.hexdigest() != expected_sha1:
@@ -127,6 +138,12 @@ def download_one(artifact, target_dir, retries, timeout):
                 pass
             if attempt < retries:
                 time.sleep(min(2 ** attempt, 15))
+    # Do not leave a corrupt file behind for Gradle's libs/*.jar fileTree to pick up: a file that failed verification is useless
+    try:
+        if target.exists():
+            target.unlink()
+    except OSError:
+        pass
     return False, filename, "FAILED after {} attempts: {}".format(retries, last_error)
 
 
@@ -141,16 +158,23 @@ def main():
     args = parser.parse_args()
 
     target_dir = args.dir.resolve()
-    target_dir.mkdir(parents=True, exist_ok=True)
     failures = 0
 
     if args.check:
+        # Pure read-only verification: never create or modify anything
         for _project_id, _version_id, _url_name, local_name, expected_sha1, expected_size in ARTIFACTS:
             ok, reason = file_ok(target_dir / local_name, expected_sha1, expected_size)
             print("[{}] {} ({})".format("OK" if ok else "FAIL", local_name, reason), flush=True)
             if not ok:
                 failures += 1
+        # Extra jars in libs/ end up on the compileOnly classpath (build.gradle uses libs/*.jar): report them as a warning
+        pinned = {a[3] for a in ARTIFACTS}
+        if target_dir.is_dir():
+            extra = sorted(p.name for p in target_dir.glob("*.jar") if p.name not in pinned)
+            for name in extra:
+                print("[WARN] {} is not a pinned jar and will also be on the compileOnly classpath".format(name), flush=True)
     else:
+        target_dir.mkdir(parents=True, exist_ok=True)
         with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, args.jobs)) as pool:
             futures = [pool.submit(download_one, a, target_dir, max(1, args.retries), args.timeout) for a in ARTIFACTS]
             for fut in futures:

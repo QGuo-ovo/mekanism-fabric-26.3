@@ -50,7 +50,8 @@ public final class CapabilityInvalidation {
     }
 
     public static void invalidate(Level level, BlockPos pos) {
-        List<BlockCapabilityCache<?, ?>> toNotify = new ArrayList<>();
+        //Most positions have no tracked caches, so stay allocation free until there is at least one live cache to notify
+        List<BlockCapabilityCache<?, ?>> toNotify = null;
         synchronized (CapabilityInvalidation.class) {
             Map<Long, List<WeakReference<BlockCapabilityCache<?, ?>>>> byPos = CACHES.get(level);
             if (byPos == null) {
@@ -60,20 +61,26 @@ public final class CapabilityInvalidation {
             if (refs == null) {
                 return;
             }
-            refs.removeIf(ref -> {
-                BlockCapabilityCache<?, ?> cache = ref.get();
+            for (int i = refs.size() - 1; i >= 0; i--) {
+                BlockCapabilityCache<?, ?> cache = refs.get(i).get();
                 if (cache == null || !cache.isStillValid()) {
-                    return true;
+                    refs.remove(i);
+                } else {
+                    if (toNotify == null) {
+                        toNotify = new ArrayList<>(refs.size());
+                    }
+                    toNotify.add(cache);
                 }
-                toNotify.add(cache);
-                return false;
-            });
+            }
             if (refs.isEmpty()) {
                 byPos.remove(pos.asLong());
             }
         }
+        if (toNotify == null) {
+            return;
+        }
         //Notify outside the lock, listeners may query capabilities or create new caches
-        if (!toNotify.isEmpty()) {
+        if (io.github.joelyeen.mekanismfabric.compat.Diag.isEnabled()) {
             io.github.joelyeen.mekanismfabric.compat.Diag.event("cap-invalidate", "capabilities at {} invalidated, notifying {} cache listener(s) (transmitter acceptor refresh / ejector / multiblock)", pos, toNotify.size());
         }
         for (BlockCapabilityCache<?, ?> cache : toNotify) {

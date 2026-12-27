@@ -86,7 +86,8 @@ Once `libs/` has these jars, Gradle uses them directly and contacts **no** Modri
 - **Proxy**: `fetch-libs.py` (Python `urllib`) automatically respects `HTTPS_PROXY` / `https_proxy`. For Gradle's own downloads, pass JVM proxy flags or put `systemProp.https.proxyHost` / `systemProp.https.proxyPort` in your user `gradle.properties` (never commit personal proxy ports to this repo).
 - **Slow HTTP**: append `-Dorg.gradle.internal.http.connectionTimeout=60000 -Dorg.gradle.internal.http.socketTimeout=60000` to Gradle invocations.
 - **Testing Modrinth Maven fallback explicitly**: pass `-PforceRemoteIntegrations` to ignore local `libs/*.jar` and resolve all 9 integration coordinates from Modrinth Maven. All three modules' `compileJava` have been verified with this flag.
-- **Local `libs/` scope**: `libs/` is intended for the pinned set installed by `tools/fetch-libs.py`. Avoid dropping other versions of the same integration jar into `libs/` (if an expected filename is missing while an older differently-named jar sits in `libs/`, both could end up on the compile classpath).
+- **Local `libs/` scope**: `libs/` is intended for the pinned set installed by `tools/fetch-libs.py`. Avoid dropping other versions of the same integration jar into `libs/` (if an expected filename is missing while an older differently-named jar sits in `libs/`, both could end up on the compile classpath). `--check` also prints a `[WARN]` for any jar in `libs/` that is not in the pinned list, and never creates directories or writes files.
+- **Reproducible jars**: all three modules configure `AbstractArchiveTask` with `preserveFileTimestamps = false` and `reproducibleFileOrder = true`, so identical sources produce byte-identical jars.
 
 ## GitHub Actions CI
 

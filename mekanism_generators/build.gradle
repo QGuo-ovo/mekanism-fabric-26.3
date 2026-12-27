@@ -129,3 +129,9 @@ publishing {
 	repositories {
 	}
 }
+
+// Byte-for-byte reproducible archives: the same sources produce the same jar regardless of timestamps or filesystem order
+tasks.withType(AbstractArchiveTask).configureEach {
+	preserveFileTimestamps = false
+	reproducibleFileOrder = true
+}

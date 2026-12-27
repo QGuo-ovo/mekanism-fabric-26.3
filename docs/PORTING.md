@@ -25,8 +25,9 @@ python3 -I tools/port.py --upstream /path/to/Mekanism/checkout --out ported/java
 are still imported is written to `build/port-report.md` (not committed). Always change `rewrites.json` or `tools/overrides`, then regenerate; never edit `ported/java`.
 
 `tools/port.py` writes LF (`\n`) line endings on all platforms and defaults `--out` to `ported/java`. Literal patches support an optional `"count"` key in `tools/rewrites.json`,
-and `--strict` exits non-zero on any missed patch or `count` mismatch. **Caution:** upstream's `26.3` branch moves over time and the committed `ported/java` also contains later
-targeted fixes (integrations, mixins, compat); do not overwrite committed `ported/java` from a newer upstream tip without first generating into a scratch `--out` directory and
+and `--strict` exits non-zero on any missed patch or `count` mismatch. **Caution:** upstream's `26.3` branch moves over time and the committed `ported/java` is pinned to an older
+upstream snapshot; generating from a newer upstream tip only produces upstream drift (rebalanced config defaults, new `MathUtils.divideToLevel` call sites, new item abilities, ...)
+plus any local edits, not lost port fixes. Do not overwrite committed `ported/java` from a newer upstream tip without first generating into a scratch `--out` directory and
 reviewing the diff. See `docs/BUILDING.md` for full build, `compileOnly` dependency and offline/proxy instructions (the root `README.md` is a short author notice).
 
 ## Compat layer
@@ -64,11 +65,13 @@ The base mod must never list ids of addons (for example in item definitions): an
 
 ## Known limits
 
-- Isotopic Centrifuge does not yet convert uranium hexafluoride into fissile fuel.
 - QIO frequencies and Robits are tied to the player UUID. A dev client that gets a new random name per launch loses ownership.
-- Not implemented: holiday variants, QIO per-slot and lit models, `RenderArmEvent`, item entity fluid motion, CraftTweaker.
+- NeoForge's custom block state models (energy cube, QIO redstone adapter, transmitter, QIO drive, holiday selector) are not ported; they are replaced by vanilla
+  multipart/variant blockstates driven by block state properties (`BlockEnergyCube.SIDE_PROPERTIES`, transmitter connection properties).
+- Not implemented: holiday variants, QIO per-slot and lit models, item entity fluid motion, CraftTweaker.
 - Multiplayer: `RecipeSync` sends the recipes requested via `OnDatapackSyncEvent.sendRecipes` to remote clients (gzip JSON chunks encoded with `Recipe.DIRECT_CODEC`, rebuilt into a `RecipeMap` and posted as `RecipesReceivedEvent`), and `ConfigSync` sends `SYNCED` config values on login (restored to defaults on disconnect). `OnDatapackSyncEvent` is posted on login and after `/reload`.
 - `EntitySpawnDataSync` (`compat/network/EntitySpawnDataSync.java`) sends `IEntityWithComplexSpawn` extra spawn data (e.g. flamethrower flame mode) on `EntityTrackingEvents.START_TRACKING`, since 26.3 `ClientboundAddEntityPacket` has no extra-data buffer.
+- First person gear: `RenderArmEvent` is posted from `FirstPersonArmRenderMixin` (HEAD of `FirstPersonHandsAndItemsRenderer#renderPlayerHand`), so the MekaSuit arm replaces the vanilla arm.
 
 ## World generation (ores)
 

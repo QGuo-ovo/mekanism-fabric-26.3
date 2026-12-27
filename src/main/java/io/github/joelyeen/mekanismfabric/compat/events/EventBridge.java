@@ -53,12 +53,20 @@ public final class EventBridge {
         });
         ServerTickEvents.START_SERVER_TICK.register(server -> NeoForge.EVENT_BUS.post(new ServerTickEvent.Pre(server)));
         ServerTickEvents.END_SERVER_TICK.register(server -> NeoForge.EVENT_BUS.post(new ServerTickEvent.Post(server)));
-        ServerTickEvents.START_LEVEL_TICK.register(level -> NeoForge.EVENT_BUS.post(new LevelTickEvent.Pre(level)));
+        //No subscriber listens to LevelTickEvent.Pre, so only allocate it if an addon/plugin registers one later
+        ServerTickEvents.START_LEVEL_TICK.register(level -> {
+            if (NeoForge.hasListeners(LevelTickEvent.Pre.class)) {
+                NeoForge.EVENT_BUS.post(new LevelTickEvent.Pre(level));
+            }
+        });
         ServerTickEvents.END_LEVEL_TICK.register(level -> NeoForge.EVENT_BUS.post(new LevelTickEvent.Post(level)));
     }
 
     /** Called from {@code PlayerTickMixin}. */
     public static void playerTick(net.minecraft.world.entity.player.Player player, boolean post) {
-        NeoForge.EVENT_BUS.post(post ? new PlayerTickEvent.Post(player) : new PlayerTickEvent.Pre(player));
+        //Only PlayerTickEvent.Post has subscribers; skip allocating the Pre event unless somebody listens to it
+        if (post || NeoForge.hasListeners(PlayerTickEvent.Pre.class)) {
+            NeoForge.EVENT_BUS.post(post ? new PlayerTickEvent.Post(player) : new PlayerTickEvent.Pre(player));
+        }
     }
 }

@@ -13,4 +13,9 @@ public final class NeoForge {
 
     private NeoForge() {
     }
+
+    /** Whether the game bus has any listener for the given concrete event class. Cheap (cached), meant for hot call sites. */
+    public static boolean hasListeners(Class<? extends io.github.joelyeen.mekanismfabric.compat.bus.Event> eventClass) {
+        return ((SimpleEventBus) EVENT_BUS).hasListeners(eventClass);
+    }
 }

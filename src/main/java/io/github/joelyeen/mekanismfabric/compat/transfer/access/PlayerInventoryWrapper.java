@@ -29,24 +29,55 @@ public final class PlayerInventoryWrapper {
      */
     private static final Map<Inventory, ResourceHandler<ItemResource>> MAIN_SLOTS_CACHE = Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<Inventory, ResourceHandler<ItemResource>> ALL_SLOTS_CACHE = Collections.synchronizedMap(new WeakHashMap<>());
+    /** One wrapper per inventory (weak keys); the wrapper only keeps a weak reference to the inventory, so this never pins a player in memory. */
+    private static final Map<Inventory, PlayerInventoryWrapper> WRAPPER_CACHE = Collections.synchronizedMap(new WeakHashMap<>());
 
     public static PlayerInventoryWrapper of(Player player) {
-        return new PlayerInventoryWrapper(player);
+        return of(player.getInventory());
     }
 
     public static PlayerInventoryWrapper of(net.minecraft.world.entity.player.Inventory inventory) {
-        return new PlayerInventoryWrapper(inventory.player);
+        PlayerInventoryWrapper cached = WRAPPER_CACHE.get(inventory);
+        if (cached != null) {
+            return cached;
+        }
+        PlayerInventoryWrapper created = new PlayerInventoryWrapper(inventory);
+        //Another thread may have raced us, either instance is equivalent (stateless view over the same inventory)
+        PlayerInventoryWrapper previous = WRAPPER_CACHE.putIfAbsent(inventory, created);
+        return previous == null ? created : previous;
     }
 
-    private final Player player;
+    private final WeakReference<Inventory> inventory;
 
-    private PlayerInventoryWrapper(Player player) {
-        this.player = player;
+    private PlayerInventoryWrapper(Inventory inventory) {
+        this.inventory = new WeakReference<>(inventory);
+    }
+
+    private Inventory inventory() {
+        Inventory current = inventory.get();
+        if (current == null) {
+            throw new IllegalStateException("Player inventory is no longer available");
+        }
+        return current;
+    }
+
+    private Player player() {
+        return inventory().player;
+    }
+
+    private static ResourceHandler<ItemResource> cachedSlots(Map<Inventory, ResourceHandler<ItemResource>> cache, Inventory inventory, int count) {
+        ResourceHandler<ItemResource> handler = cache.get(inventory);
+        if (handler != null) {
+            return handler;
+        }
+        handler = createSlots(inventory, count);
+        ResourceHandler<ItemResource> previous = cache.putIfAbsent(inventory, handler);
+        return previous == null ? handler : previous;
     }
 
     /** {@return a handler of the hotbar and storage slots, hotbar first} */
     public ResourceHandler<ItemResource> getMainSlots() {
-        return MAIN_SLOTS_CACHE.computeIfAbsent(player.getInventory(), inventory -> createSlots(inventory, MAIN_SLOTS));
+        return cachedSlots(MAIN_SLOTS_CACHE, inventory(), MAIN_SLOTS);
     }
 
     /**
@@ -54,7 +85,7 @@ public final class PlayerInventoryWrapper {
      * Armor goes through {@link Inventory#setItem} (the equipment storage directly), so charging worn items does not trigger equip sounds or events.
      */
     public ResourceHandler<ItemResource> getAllSlots() {
-        return ALL_SLOTS_CACHE.computeIfAbsent(player.getInventory(), inventory -> createSlots(inventory, MAIN_SLOTS + 5));
+        return cachedSlots(ALL_SLOTS_CACHE, inventory(), MAIN_SLOTS + 5);
     }
 
     private static ResourceHandler<ItemResource> createSlots(Inventory inventory, int count) {
@@ -77,7 +108,7 @@ public final class PlayerInventoryWrapper {
     }
 
     private SlotItemAccess handAccess(InteractionHand hand) {
-        Inventory inventory = player.getInventory();
+        Inventory inventory = inventory();
         return new ContainerSlotItemAccess(inventory, hand == InteractionHand.MAIN_HAND ? inventory.getSelectedSlot() : Inventory.SLOT_OFFHAND);
     }
 
@@ -120,6 +151,7 @@ public final class PlayerInventoryWrapper {
      * @return the amount that will be dropped
      */
     public int drop(ItemResource resource, int amount, boolean thrown, boolean setThrower, TransactionContext transaction) {
+        Player player = player();
         if (resource.isEmpty() || amount <= 0 || player.level().isClientSide()) {
             return 0;
         }

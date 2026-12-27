@@ -123,6 +123,14 @@ public class SimpleEventBus implements IEventBus {
         return event;
     }
 
+    /**
+     * Whether any listener would receive the given concrete event class. Lets hot call sites skip allocating an event
+     * object for classes nobody subscribes to (the answer is cached like the dispatch list).
+     */
+    public boolean hasListeners(Class<? extends Event> eventClass) {
+        return !computeDispatch(eventClass).isEmpty();
+    }
+
     private List<Listener> computeDispatch(Class<? extends Event> eventClass) {
         List<Listener> cached = dispatchCache.get(eventClass);
         if (cached != null) {

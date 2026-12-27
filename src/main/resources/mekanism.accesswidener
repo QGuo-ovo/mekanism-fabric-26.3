@@ -145,3 +145,7 @@ accessible field net/minecraft/client/sounds/SoundManager soundEngine Lnet/minec
 accessible class net/minecraft/client/gui/components/SubtitleOverlay$Subtitle
 accessible field net/minecraft/client/renderer/entity/EntityRenderDispatcher blockModelResolver Lnet/minecraft/client/renderer/block/BlockModelResolver;
 accessible field net/minecraft/client/resources/model/ModelBakery resolvedModels Ljava/util/Map;
+
+# Cauldron interaction registration (RegisterCauldronInteractionEvent)
+accessible method net/minecraft/core/cauldron/CauldronInteraction$Dispatcher put (Lnet/minecraft/world/item/Item;Lnet/minecraft/core/cauldron/CauldronInteraction;)V
+accessible method net/minecraft/core/cauldron/CauldronInteraction$Dispatcher put (Lnet/minecraft/tags/TagKey;Lnet/minecraft/core/cauldron/CauldronInteraction;)V

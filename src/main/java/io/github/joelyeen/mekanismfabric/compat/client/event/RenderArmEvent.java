@@ -8,7 +8,7 @@ import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.state.level.PlayerRenderState;
 import net.minecraft.world.entity.HumanoidArm;
 
-/** Fired before a first person arm is drawn. Not posted yet. */
+/** Fired before the vanilla first person arm is drawn. Posted from {@code FirstPersonArmRenderMixin}. */
 public class RenderArmEvent extends Event implements ICancellableEvent {
 
     private final PlayerRenderState playerRenderState;

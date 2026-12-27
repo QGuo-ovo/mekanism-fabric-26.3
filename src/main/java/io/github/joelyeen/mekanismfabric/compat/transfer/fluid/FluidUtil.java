@@ -1,8 +1,11 @@
 package io.github.joelyeen.mekanismfabric.compat.transfer.fluid;
 
+import io.github.joelyeen.mekanismfabric.compat.capabilities.Capabilities;
 import io.github.joelyeen.mekanismfabric.compat.fluids.FluidStack;
 import io.github.joelyeen.mekanismfabric.compat.fluids.FluidType;
 import io.github.joelyeen.mekanismfabric.compat.transfer.ResourceHandler;
+import io.github.joelyeen.mekanismfabric.compat.transfer.ResourceHandlerUtil;
+import io.github.joelyeen.mekanismfabric.compat.transfer.access.ItemAccess;
 import io.github.joelyeen.mekanismfabric.compat.transfer.transaction.Transaction;
 import io.github.joelyeen.mekanismfabric.compat.transfer.transaction.TransactionContext;
 import net.minecraft.core.BlockPos;
@@ -96,9 +99,20 @@ public final class FluidUtil {
         return resource.toStack(FluidType.BUCKET_VOLUME);
     }
 
-    /** Moves fluid between the held item and the handler. Not implemented yet, so buckets cannot be used on tanks this way. */
+    /**
+     * Moves fluid between the held item and the handler, like NeoForge's {@code FluidUtil.interactWithFluidHandler}: first tries to fill the item
+     * from the handler, then tries to drain the item into the handler, updating the item in the player's hand (and stashing extra items) through
+     * the transaction. Buckets, Mekanism fluid tanks in bucket mode and any other item exposing a fluid capability all work through this.
+     */
     public static boolean interactWithFluidHandler(Player player, InteractionHand hand, @Nullable BlockPos pos, ResourceHandler<FluidResource> handler,
           @Nullable TransactionContext transaction) {
-        return false;
+        ItemAccess itemAccess = ItemAccess.forPlayerInteraction(player, hand).oneByOne();
+        ResourceHandler<FluidResource> handHandler = itemAccess.getCapability(Capabilities.Fluid.ITEM);
+        if (handHandler == null) {
+            return false;
+        }
+        //Same order as ResourceContainerType#interactWithHandler: try to fill the held item from the handler first, then drain the item into the handler
+        return ResourceHandlerUtil.moveFirst(handler, handHandler, resource -> true, Integer.MAX_VALUE, transaction) != null ||
+              ResourceHandlerUtil.moveFirst(handHandler, handler, resource -> true, Integer.MAX_VALUE, transaction) != null;
     }
 }

@@ -167,7 +167,8 @@ public final class Transaction implements TransactionContext, AutoCloseable {
                 runOuterCallbacks(Result.ABORTED);
             }
             if (stack.isEmpty()) {
-                OPEN.remove();
+                //Keep the per-thread stack (now empty) so the next root transaction reuses its backing array instead of reallocating it every tick
+                stack.clear();
             }
         }
     }

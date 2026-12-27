@@ -506,7 +506,8 @@ public class ClientRegistration {
 
     @SubscribeEvent
     public static void registerModels(RegisterBlockStateModels event) {
-        //TODO: energy cube, QIO redstone adapter, transmitter, QIO drive and holiday selector block state models (NeoForge-only model API)
+        //NeoForge custom block state models (energy cube, QIO redstone adapter, transmitter, QIO drive, holiday selector) are replaced on Fabric
+        //by vanilla multipart/variant blockstates driven by block state properties (see docs/PORTING.md, model layer)
     }
 
     @SubscribeEvent

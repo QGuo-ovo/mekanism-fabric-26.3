@@ -116,21 +116,11 @@ publishing {
 	}
 }
 
-// The ported Mekanism sources (output of tools/port.py). They are NOT part of the normal build yet: run
-//   ./gradlew compilePortedJava --continue > ported-errors.txt 2>&1
-// to see how far the port is from compiling. The compat layer in src/main must build first.
-sourceSets {
-	ported {
-		java.srcDirs = ['ported/java']
-		compileClasspath += sourceSets.main.compileClasspath + sourceSets.main.output
-		runtimeClasspath += sourceSets.main.runtimeClasspath + sourceSets.main.output
-	}
-}
-
-// The ported sources are part of the real mod as well (the separate 'ported' set stays for quick error reports)
+// The ported Mekanism sources (output of tools/port.py, committed) are compiled as part of the main source set
 sourceSets.main.java.srcDir 'ported/java'
 
-tasks.named('compilePortedJava') {
-	options.compilerArgs += ['-Xmaxerrs', '100000', '-Xmaxwarns', '0', '-Xlint:none']
-	options.incremental = false
+// Byte-for-byte reproducible archives: the same sources produce the same jar regardless of timestamps or filesystem order
+tasks.withType(AbstractArchiveTask).configureEach {
+	preserveFileTimestamps = false
+	reproducibleFileOrder = true
 }

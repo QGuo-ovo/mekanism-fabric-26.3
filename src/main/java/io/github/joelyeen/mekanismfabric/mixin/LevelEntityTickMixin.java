@@ -16,7 +16,8 @@ public abstract class LevelEntityTickMixin {
 
     @Inject(method = "guardEntityTick", at = @At("TAIL"))
     private void mekanism$entityTickPost(Consumer<?> consumer, Entity entity, CallbackInfo ci) {
-        if (!((Level) (Object) this).isClientSide()) {
+        //Skip the event allocation for the entities nobody listens to (only radiation exposure listens, to living non-player entities)
+        if (!((Level) (Object) this).isClientSide() && NeoForge.hasListeners(EntityTickEvent.Post.class)) {
             NeoForge.EVENT_BUS.post(new EntityTickEvent.Post(entity));
         }
     }

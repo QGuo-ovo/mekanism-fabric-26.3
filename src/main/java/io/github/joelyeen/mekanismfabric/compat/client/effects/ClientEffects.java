@@ -10,6 +10,7 @@ import io.github.joelyeen.mekanismfabric.compat.client.event.RegisterItemDecorat
 import io.github.joelyeen.mekanismfabric.compat.client.event.RegisterParticleGroupsEvent;
 import io.github.joelyeen.mekanismfabric.compat.client.event.RegisterParticleProvidersEvent;
 import io.github.joelyeen.mekanismfabric.compat.client.event.RegisterPictureInPictureRenderersEvent;
+import io.github.joelyeen.mekanismfabric.compat.client.event.SubmitCustomGeometryEvent;
 import io.github.joelyeen.mekanismfabric.compat.client.renderstate.RegisterRenderStateModifiersEvent;
 import io.github.joelyeen.mekanismfabric.compat.registry.CompatBootstrap;
 import java.util.ArrayList;
@@ -129,6 +130,7 @@ public final class ClientEffects {
             ExtractItemDecorationsCallback.EVENT.register(ClientEffects::decorate);
         }
         registerOutlineHooks();
+        registerCustomGeometryHook();
         LOGGER.info("Client effects: {} feature renderers, {} particle groups, {} PiPs, {} state modifiers, {} decorated items",
               FEATURE_RENDERERS.size(), PARTICLE_GROUPS.size(), PIPS.size(), STATE_MODIFIERS.size(), DECORATORS.size());
     }
@@ -238,6 +240,15 @@ public final class ClientEffects {
                 }
             }
         }
+    }
+
+    // ---------------------------------------------------------------- custom geometry
+
+    private static void registerCustomGeometryHook() {
+        //Fabric's COLLECT_SUBMITS runs at the end of LevelRenderer.submitFeatures with the world-space (untranslated) PoseStack and the
+        //frame's SubmitNodeCollector, which is exactly what NeoForge's SubmitCustomGeometryEvent carries (subscribers translate by -camera).
+        LevelRenderEvents.COLLECT_SUBMITS.register(context ->
+              NeoForge.EVENT_BUS.post(new SubmitCustomGeometryEvent(context.levelState(), context.poseStack(), context.submitNodeCollector())));
     }
 
     // ---------------------------------------------------------------- block outlines
