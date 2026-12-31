@@ -3,7 +3,7 @@ package io.github.joelyeen.mekanismfabric.compat.events;
 import net.minecraft.core.BlockPos;
 import org.jspecify.annotations.Nullable;
 
-/** Thread local holder for the block a break speed is currently being calculated for. Written by a mixin. */
+/** Thread-local position of the block for which break speed is currently being computed. */
 public final class BreakSpeedContext {
 
     private static final ThreadLocal<BlockPos> POS = new ThreadLocal<>();

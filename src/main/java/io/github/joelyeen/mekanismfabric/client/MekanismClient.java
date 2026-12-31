@@ -9,6 +9,8 @@ public class MekanismClient implements ClientModInitializer {
     public void onInitializeClient() {
         //The common entrypoint has registered all payload types by now, so the client receivers can be attached
         ClientPayloads.registerAll();
+        //Native Fabric recipe sync -> Mekanism client recipe map (same serializer set JEI reads)
+        ClientRecipeSyncBridge.init();
         //Registers the Fabric ModelLoadingPlugin that posts ModelEvent.RegisterStandalone on each reload; must happen before the first reload
         io.github.joelyeen.mekanismfabric.compat.client.model.standalone.StandaloneModelLoader.init();
         //Connected textures: dynamic block state model (8 neighbours per face, diagonals) for the casing/multiblock blocks, see CtmClient; also before the first reload

@@ -6,10 +6,14 @@ import java.lang.annotation.ElementType;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Stream;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
 import net.fabricmc.loader.api.ModContainer;
 import org.objectweb.asm.AnnotationVisitor;
 import org.objectweb.asm.ClassReader;
@@ -18,20 +22,27 @@ import org.objectweb.asm.FieldVisitor;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.Type;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-/** The annotations found in one mod, read straight from its class files with ASM. */
+/**
+ * Annotation scan data of a mod's class files, read with ASM without loading the classes.
+ * Individual unreadable class files are skipped (logged at debug) so one bad entry never aborts scanning
+ * the remaining classes of the mod.
+ */
 public final class ModFileScanData {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger("Mekanism/ModFileScanData");
 
     /** Only annotations whose descriptor starts with this are kept, to keep scanning cheap. */
     private static final String ANNOTATION_PREFIX = "Lmekanism/";
 
-    /**
-     * @param memberName the field name, the method name plus descriptor, or the class name for a type annotation
-     */
     public record AnnotationData(Type annotationType, ElementType targetType, Type clazz, String memberName, Map<String, Object> annotationData) {
     }
 
     private final List<AnnotationData> annotations = new ArrayList<>();
+    private final Set<String> seenKeys = new HashSet<>();
+    private final Set<String> scannedClasses = new HashSet<>();
     private final IModFileInfo info;
 
     private ModFileScanData(IModFileInfo info) {
@@ -39,7 +50,7 @@ public final class ModFileScanData {
     }
 
     public List<AnnotationData> getAnnotations() {
-        return annotations;
+        return List.copyOf(annotations);
     }
 
     public List<IModFileInfo> getIModInfoData() {
@@ -49,23 +60,56 @@ public final class ModFileScanData {
     public static ModFileScanData scan(ModContainer container) {
         ModFileScanData data = new ModFileScanData(new IModFileInfo(container.getMetadata().getId()));
         for (Path root : container.getRootPaths()) {
-            try (Stream<Path> files = Files.walk(root)) {
-                files.filter(path -> path.toString().endsWith(".class")).forEach(path -> data.scanClass(path));
-            } catch (IOException e) {
-                throw new IllegalStateException("Failed to scan " + root, e);
-            }
+            data.scanRoot(root);
         }
         return data;
     }
 
-    private void scanClass(Path path) {
+    private void scanRoot(Path root) {
+        try {
+            if (Files.isDirectory(root)) {
+                try (Stream<Path> files = Files.walk(root)) {
+                    for (Path path : files.filter(p -> Files.isRegularFile(p) && p.toString().endsWith(".class")).toList()) {
+                        scanFile(path);
+                    }
+                }
+            } else if (Files.isRegularFile(root) && root.toString().endsWith(".jar")) {
+                try (ZipFile zip = new ZipFile(root.toFile())) {
+                    var entries = zip.entries();
+                    while (entries.hasMoreElements()) {
+                        ZipEntry entry = entries.nextElement();
+                        if (!entry.isDirectory() && entry.getName().endsWith(".class")) {
+                            try (InputStream in = zip.getInputStream(entry)) {
+                                scanStream(in, entry.getName());
+                            } catch (IOException | RuntimeException e) {
+                                LOGGER.debug("Skipping unreadable entry {} in {}: {}", entry.getName(), root, e.toString());
+                            }
+                        }
+                    }
+                }
+            }
+        } catch (IOException | RuntimeException e) {
+            LOGGER.warn("Could not walk scan root {} of {}: {}", root, info.modId(), e.toString());
+        }
+    }
+
+    private void scanFile(Path path) {
         try (InputStream stream = Files.newInputStream(path)) {
+            scanStream(stream, path.toString());
+        } catch (IOException | RuntimeException e) {
+            LOGGER.debug("Skipping unreadable class {}: {}", path, e.toString());
+        }
+    }
+
+    private void scanStream(InputStream stream, String label) throws IOException {
+        try {
             new ClassReader(stream).accept(new ClassVisitor(Opcodes.ASM9) {
                 private Type clazz;
 
                 @Override
                 public void visit(int version, int access, String name, String signature, String superName, String[] interfaces) {
                     clazz = Type.getObjectType(name);
+                    scannedClasses.add(name);
                 }
 
                 @Override
@@ -93,17 +137,16 @@ public final class ModFileScanData {
                     };
                 }
             }, ClassReader.SKIP_CODE | ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
-        } catch (IOException e) {
-            throw new IllegalStateException("Failed to read " + path, e);
+        } catch (RuntimeException e) {
+            LOGGER.debug("Failed to parse class file {}: {}", label, e.toString());
         }
     }
 
     private AnnotationVisitor annotation(String descriptor, ElementType target, Type clazz, String member) {
-        if (!descriptor.startsWith(ANNOTATION_PREFIX)) {
+        if (!descriptor.startsWith(ANNOTATION_PREFIX) || clazz == null) {
             return null;
         }
         Map<String, Object> values = new LinkedHashMap<>();
-        annotations.add(new AnnotationData(Type.getType(descriptor), target, clazz, member, values));
         return new AnnotationVisitor(Opcodes.ASM9) {
             @Override
             public void visit(String name, Object value) {
@@ -130,6 +173,14 @@ public final class ModFileScanData {
                         list.add(new ModAnnotation.EnumHolder(enumDescriptor, value));
                     }
                 };
+            }
+
+            @Override
+            public void visitEnd() {
+                String key = descriptor + "|" + target + "|" + clazz.getInternalName() + "|" + member;
+                if (seenKeys.add(key)) {
+                    annotations.add(new AnnotationData(Type.getType(descriptor), target, clazz, member, values));
+                }
             }
         };
     }

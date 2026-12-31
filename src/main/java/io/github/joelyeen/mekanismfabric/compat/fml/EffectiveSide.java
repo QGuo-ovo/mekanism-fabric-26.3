@@ -3,14 +3,24 @@ package io.github.joelyeen.mekanismfabric.compat.fml;
 import io.github.joelyeen.mekanismfabric.compat.network.ServerLifecycleHooks;
 import net.minecraft.server.MinecraftServer;
 
-/** Tells which logical side the calling thread is working for. */
+/** Logical side of the calling thread: SERVER on server threads, CLIENT on the client render thread. */
 public final class EffectiveSide {
 
     private EffectiveSide() {
     }
 
     public static LogicalSide get() {
+        if (FMLEnvironment.getDist() == Dist.DEDICATED_SERVER) {
+            return LogicalSide.SERVER;
+        }
         MinecraftServer server = ServerLifecycleHooks.getCurrentServer();
-        return server != null && server.isSameThread() ? LogicalSide.SERVER : LogicalSide.CLIENT;
+        if (server != null && server.isSameThread()) {
+            return LogicalSide.SERVER;
+        }
+        Thread current = Thread.currentThread();
+        if (current.getName().equals("Render thread") || current.getName().equals("Client thread")) {
+            return LogicalSide.CLIENT;
+        }
+        return server != null ? LogicalSide.SERVER : LogicalSide.CLIENT;
     }
 }

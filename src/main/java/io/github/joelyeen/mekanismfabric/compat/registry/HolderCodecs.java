@@ -1,15 +1,14 @@
 package io.github.joelyeen.mekanismfabric.compat.registry;
 
+import com.mojang.datafixers.util.Pair;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.DataResult;
 import com.mojang.serialization.DynamicOps;
-import com.mojang.datafixers.util.Pair;
 import net.minecraft.core.Holder;
 import net.minecraft.core.Registry;
 
 /**
- * Vanilla's {@code Registry.holderByNameCodec()} can only encode {@link Holder.Reference}s (it errors with "Unregistered holder"
- * for anything else). {@link DeferredHolder} is not a reference, so encoding goes through the registry's own reference holder.
+ * Holder codecs that always encode real vanilla reference holders (including holders resolved from deferred wrappers).
  */
 public final class HolderCodecs {
 
@@ -20,7 +19,13 @@ public final class HolderCodecs {
         if (holder instanceof Holder.Reference<T> || holder == null) {
             return holder;
         }
-        return holder.unwrapKey().flatMap(registry::get).<Holder<T>>map(h -> h).orElse(holder);
+        if (holder instanceof DeferredHolder<?, ?>) {
+            return DeferredHolder.registryHolder(holder);
+        }
+        return holder.unwrapKey()
+              .flatMap(registry::get)
+              .<Holder<T>>map(ref -> ref)
+              .orElse(holder);
     }
 
     public static <T> Codec<Holder<T>> byName(Registry<T> registry) {
@@ -28,7 +33,7 @@ public final class HolderCodecs {
         return new Codec<>() {
             @Override
             public <O> DataResult<Pair<Holder<T>, O>> decode(DynamicOps<O> ops, O input) {
-                return base.decode(ops, input);
+                return base.decode(ops, input).map(pair -> pair.mapFirst(h -> normalize(registry, h)));
             }
 
             @Override
@@ -38,7 +43,7 @@ public final class HolderCodecs {
 
             @Override
             public String toString() {
-                return "HolderByName[" + registry + "]";
+                return "HolderByName[" + registry.key().identifier() + "]";
             }
         };
     }

@@ -9,7 +9,7 @@ import net.minecraft.resources.Identifier;
 import org.joml.Vector4f;
 import org.jspecify.annotations.Nullable;
 
-/** Client-side fluid type hooks. Not called yet. */
+/** Client-side overlay and fog hooks for fluid types. */
 public interface IClientFluidTypeExtensions {
 
     @Nullable

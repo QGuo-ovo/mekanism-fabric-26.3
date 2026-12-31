@@ -1,7 +1,7 @@
 package io.github.joelyeen.mekanismfabric.compat.registry;
 
-import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.core.Registry;
 import net.minecraft.resources.ResourceKey;
 import org.jspecify.annotations.Nullable;
@@ -9,7 +9,7 @@ import org.jspecify.annotations.Nullable;
 /** Remembers the {@link RegistryBuilder} options (default key, bake callback) given to datapack registries. */
 public final class DatapackRegistryOptions {
 
-    private static final Map<ResourceKey<?>, RegistryBuilder<?>> OPTIONS = new HashMap<>();
+    private static final Map<ResourceKey<?>, RegistryBuilder<?>> OPTIONS = new ConcurrentHashMap<>();
 
     private DatapackRegistryOptions() {
     }

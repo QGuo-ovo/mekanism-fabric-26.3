@@ -1,11 +1,11 @@
 package io.github.joelyeen.mekanismfabric.compat.transfer.item;
 
-import io.github.joelyeen.mekanismfabric.compat.transfer.resource.RegisteredResource;
 import com.mojang.serialization.Codec;
+import io.github.joelyeen.mekanismfabric.compat.transfer.resource.RegisteredResource;
+import java.util.function.Supplier;
 import net.minecraft.core.Holder;
 import net.minecraft.core.component.DataComponentGetter;
 import net.minecraft.core.component.DataComponentPatch;
-import java.util.function.Supplier;
 import net.minecraft.core.component.DataComponentType;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.RegistryFriendlyByteBuf;
@@ -17,21 +17,13 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.ItemLike;
 import org.jspecify.annotations.Nullable;
 
-/**
- * An immutable item type plus data components, without a count. Backed by vanilla's immutable
- * {@link ItemStackTemplate}, so reading a resource never copies the source stack's mutable component map.
- */
+/** Immutable item type and component patch (without a count), backed by an immutable {@link ItemStackTemplate}. */
 public final class ItemResource implements RegisteredResource<Item>, DataComponentGetter {
 
     public static final ItemResource EMPTY = new ItemResource(null);
 
-    /** Codec for a non-empty resource. */
     public static final Codec<ItemResource> CODEC = ItemStack.CODEC.xmap(ItemResource::of, resource -> resource.toStack(1));
-
-    /** Same format as {@link #CODEC}, but also accepts the empty resource. */
     public static final Codec<ItemResource> OPTIONAL_CODEC = ItemStack.OPTIONAL_CODEC.xmap(ItemResource::of, resource -> resource.toStack(1));
-
-    /** Accepts the empty resource. */
     public static final StreamCodec<RegistryFriendlyByteBuf, ItemResource> STREAM_CODEC = ItemStack.OPTIONAL_STREAM_CODEC.map(ItemResource::of,
           resource -> resource.toStack(1));
 
@@ -44,23 +36,30 @@ public final class ItemResource implements RegisteredResource<Item>, DataCompone
     }
 
     public static ItemResource of(Holder<Item> item) {
-        return item.value() == Items.AIR ? EMPTY : new ItemResource(new ItemStackTemplate(item, 1, DataComponentPatch.EMPTY));
+        return of(item, DataComponentPatch.EMPTY);
     }
 
     public static ItemResource of(Holder<Item> item, DataComponentPatch patch) {
-        return item.value() == Items.AIR ? EMPTY : new ItemResource(new ItemStackTemplate(item, 1, patch));
+        if (item.value() == Items.AIR) {
+            return EMPTY;
+        }
+        return new ItemResource(new ItemStackTemplate(item, 1, patch == null ? DataComponentPatch.EMPTY : patch));
     }
 
-    /** The count of the template is ignored. */
     public static ItemResource of(ItemStackTemplate template) {
+        if (template == null || template.item().value() == Items.AIR) {
+            return EMPTY;
+        }
         return new ItemResource(template.withCount(1));
     }
 
     @Nullable
     private final ItemStackTemplate template;
+    private final int hashCode;
 
     private ItemResource(@Nullable ItemStackTemplate template) {
         this.template = template;
+        this.hashCode = template == null ? 0 : 31 * template.item().hashCode() + template.components().hashCode();
     }
 
     @Override
@@ -90,9 +89,6 @@ public final class ItemResource implements RegisteredResource<Item>, DataCompone
         return get(type) != null;
     }
 
-    /**
-     * {@return a copy of this resource with the component set to the value}
-     */
     public <T> ItemResource with(DataComponentType<T> type, T value) {
         if (isEmpty()) {
             return this;
@@ -102,9 +98,6 @@ public final class ItemResource implements RegisteredResource<Item>, DataCompone
         return of(copy);
     }
 
-    /**
-     * {@return a new stack of this resource with the given count, or {@link ItemStack#EMPTY} if the count is 0 or this is empty}
-     */
     public ItemStack toStack(int count) {
         if (count < 0) {
             throw new IllegalArgumentException("Count may not be negative: " + count);
@@ -112,9 +105,6 @@ public final class ItemResource implements RegisteredResource<Item>, DataCompone
         return count == 0 || template == null ? ItemStack.EMPTY : template.withCount(count).create();
     }
 
-    /**
-     * {@return true if the stack has the same item and components as this resource}. Counts are ignored.
-     */
     public boolean matches(ItemStack other) {
         if (isEmpty()) {
             return other.isEmpty();
@@ -123,16 +113,15 @@ public final class ItemResource implements RegisteredResource<Item>, DataCompone
     }
 
     public boolean matches(ItemStackTemplate other) {
-        return !isEmpty() && typeHolder().equals(other.item()) && getComponentsPatch().equals(other.components());
+        return !isEmpty() && other != null && typeHolder().equals(other.item()) && getComponentsPatch().equals(other.components());
     }
 
-    public boolean is(net.minecraft.world.level.ItemLike item) {
-        return getItem() == item.asItem();
+    public boolean is(ItemLike item) {
+        return item != null && getItem() == item.asItem();
     }
 
-    /** {@return the resource without the given component, as an explicit removal} */
     public ItemResource without(DataComponentType<?> type) {
-        if (isEmpty()) {
+        if (isEmpty() || !has(type)) {
             return this;
         }
         ItemStack copy = toStack();
@@ -156,7 +145,6 @@ public final class ItemResource implements RegisteredResource<Item>, DataCompone
         return with(type.get(), value);
     }
 
-    /** {@return a single item stack of this resource} */
     public ItemStack toStack() {
         return toStack(1);
     }
@@ -189,11 +177,11 @@ public final class ItemResource implements RegisteredResource<Item>, DataCompone
 
     @Override
     public int hashCode() {
-        return template == null ? 0 : template.hashCode();
+        return hashCode;
     }
 
     @Override
     public String toString() {
-        return isEmpty() ? "ItemResource{empty}" : "ItemResource{" + template + "}";
+        return isEmpty() ? "ItemResource{empty}" : "ItemResource{" + getItem() + (getComponentsPatch().isEmpty() ? "" : " " + getComponentsPatch()) + "}";
     }
 }

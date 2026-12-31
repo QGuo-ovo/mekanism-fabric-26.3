@@ -4,7 +4,6 @@ import io.github.joelyeen.mekanismfabric.compat.bus.Event;
 import net.minecraft.client.Camera;
 import net.minecraft.world.level.material.FogType;
 
-/** Fog events. Not posted yet. */
 public abstract class ViewportEvent extends Event {
 
     private final Camera camera;
@@ -15,44 +14,6 @@ public abstract class ViewportEvent extends Event {
 
     public Camera getCamera() {
         return camera;
-    }
-
-    public static class RenderFog extends ViewportEvent {
-
-        private final FogType type;
-        private float nearPlaneDistance;
-        private float farPlaneDistance;
-
-        public RenderFog(Camera camera, FogType type, float nearPlaneDistance, float farPlaneDistance) {
-            super(camera);
-            this.type = type;
-            this.nearPlaneDistance = nearPlaneDistance;
-            this.farPlaneDistance = farPlaneDistance;
-        }
-
-        public FogType getType() {
-            return type;
-        }
-
-        public float getNearPlaneDistance() {
-            return nearPlaneDistance;
-        }
-
-        public void setNearPlaneDistance(float distance) {
-            nearPlaneDistance = distance;
-        }
-
-        public float getFarPlaneDistance() {
-            return farPlaneDistance;
-        }
-
-        public void setFarPlaneDistance(float distance) {
-            farPlaneDistance = distance;
-        }
-
-        public void scaleFarPlaneDistance(float factor) {
-            farPlaneDistance *= factor;
-        }
     }
 
     public static class ComputeFogColor extends ViewportEvent {
@@ -90,6 +51,44 @@ public abstract class ViewportEvent extends Event {
 
         public void setBlue(float blue) {
             this.blue = blue;
+        }
+    }
+
+    public static class RenderFog extends ViewportEvent {
+
+        private final FogType type;
+        private float nearPlaneDistance;
+        private float farPlaneDistance;
+
+        public RenderFog(Camera camera, FogType type, float nearPlaneDistance, float farPlaneDistance) {
+            super(camera);
+            this.type = type;
+            this.nearPlaneDistance = nearPlaneDistance;
+            this.farPlaneDistance = farPlaneDistance;
+        }
+
+        public FogType getType() {
+            return type;
+        }
+
+        public float getNearPlaneDistance() {
+            return nearPlaneDistance;
+        }
+
+        public void setNearPlaneDistance(float nearPlaneDistance) {
+            this.nearPlaneDistance = nearPlaneDistance;
+        }
+
+        public float getFarPlaneDistance() {
+            return farPlaneDistance;
+        }
+
+        public void setFarPlaneDistance(float farPlaneDistance) {
+            this.farPlaneDistance = farPlaneDistance;
+        }
+
+        public void scaleFarPlaneDistance(float scale) {
+            this.farPlaneDistance *= scale;
         }
     }
 }

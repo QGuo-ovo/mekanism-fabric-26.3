@@ -14,7 +14,7 @@ import net.minecraft.world.inventory.tooltip.TooltipComponent;
 import net.minecraft.world.item.ItemStack;
 import org.jspecify.annotations.Nullable;
 
-/** Mimics the NeoForge additions to the GUI graphics object. */
+/** NeoForge-compatible GUI graphics extension methods. */
 public interface IGuiGraphicsExtractorExtension {
 
     @Nullable
@@ -29,6 +29,7 @@ public interface IGuiGraphicsExtractorExtension {
     }
 
     default void setComponentTooltipForNextFrame(Font font, List<Component> lines, int x, int y, ItemStack stack, @Nullable Identifier style) {
-        ((GuiGraphicsExtractor) this).setComponentTooltipForNextFrame(font, lines, x, y, style);
+        ((GuiGraphicsExtractor) this).setComponentTooltipForNextFrame(font, lines, x, y,
+              style != null ? style : stack.get(DataComponents.TOOLTIP_STYLE));
     }
 }

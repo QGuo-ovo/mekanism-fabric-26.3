@@ -5,6 +5,7 @@ import com.mojang.serialization.codecs.RecordCodecBuilder;
 import java.util.stream.Stream;
 import net.fabricmc.fabric.api.recipe.v1.ingredient.CustomIngredient;
 import net.fabricmc.fabric.api.recipe.v1.ingredient.CustomIngredientSerializer;
+import net.fabricmc.fabric.api.recipe.v1.ingredient.FabricIngredient;
 import net.minecraft.core.Holder;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
@@ -13,7 +14,7 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.Ingredient;
 
-/** Matches {@code base} but not {@code subtracted}. */
+/** Set-difference ingredient matching {@code base} minus anything in {@code subtracted}. */
 public record DifferenceIngredient(Ingredient base, Ingredient subtracted) implements CustomIngredient {
 
     public static final Serializer SERIALIZER = new Serializer();
@@ -34,7 +35,8 @@ public record DifferenceIngredient(Ingredient base, Ingredient subtracted) imple
 
     @Override
     public boolean requiresTesting() {
-        return true;
+        return ((FabricIngredient) (Object) base).requiresTesting()
+              || ((FabricIngredient) (Object) subtracted).requiresTesting();
     }
 
     @Override

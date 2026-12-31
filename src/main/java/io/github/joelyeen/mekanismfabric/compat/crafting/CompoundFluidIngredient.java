@@ -6,7 +6,7 @@ import java.util.List;
 import net.minecraft.core.Holder;
 import net.minecraft.world.level.material.Fluid;
 
-/** Matches if any child matches. */
+/** Logical OR fluid ingredient matching when any child ingredient matches. */
 public final class CompoundFluidIngredient extends FluidIngredient {
 
     public static final Codec<CompoundFluidIngredient> CODEC = Codec.lazyInitialized(() ->
@@ -24,6 +24,9 @@ public final class CompoundFluidIngredient extends FluidIngredient {
 
     @Override
     public boolean test(FluidStack stack) {
+        if (stack == null || stack.isEmpty()) {
+            return false;
+        }
         for (FluidIngredient child : children) {
             if (child.test(stack)) {
                 return true;
@@ -50,5 +53,10 @@ public final class CompoundFluidIngredient extends FluidIngredient {
     @Override
     public int hashCode() {
         return children.hashCode();
+    }
+
+    @Override
+    public String toString() {
+        return "CompoundFluidIngredient[" + children.size() + "]";
     }
 }

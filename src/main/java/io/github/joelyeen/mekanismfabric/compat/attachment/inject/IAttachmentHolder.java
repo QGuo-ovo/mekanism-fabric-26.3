@@ -4,11 +4,14 @@ import io.github.joelyeen.mekanismfabric.compat.attachment.AttachmentType;
 import java.util.Optional;
 import java.util.function.Supplier;
 import net.fabricmc.fabric.api.attachment.v1.AttachmentTarget;
+import net.fabricmc.fabric.impl.attachment.AttachmentTargetImpl;
+import net.fabricmc.fabric.impl.attachment.sync.AttachmentChange;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Injected into Level, BlockEntity, Entity and ChunkAccess to provide NeoForge's {@code getData}/{@code setData}
- * on top of Fabric's attachment targets.
+ * Thin facade over Fabric's {@link AttachmentTarget}, injected into Level, BlockEntity, Entity and ChunkAccess so ported
+ * code can call {@code getData}/{@code setData}/{@code removeData} directly. All values are stored natively by Fabric's
+ * data attachment system (including NBT persistence and automatic network sync where declared).
  */
 public interface IAttachmentHolder {
 
@@ -19,8 +22,26 @@ public interface IAttachmentHolder {
         throw new UnsupportedOperationException(getClass().getName() + " does not support data attachments");
     }
 
-    /** Attachment syncing is declared when the attachment type is registered; this stays a no-op until that is wired up. */
+    /**
+     * Forces immediate re-sync of a synced attachment to tracking players, even after an in-place mutation of the value.
+     * Safe no-op on the client side or for attachment types that are not marked syncable.
+     */
     default <T> void syncData(Supplier<? extends AttachmentType<T>> type) {
+        net.fabricmc.fabric.api.attachment.v1.AttachmentType<T> fabricType = type.get().fabric();
+        if (!fabricType.isSynced()) {
+            return;
+        }
+        AttachmentTarget target = attachmentTarget();
+        if (target instanceof AttachmentTargetImpl impl && impl.fabric_shouldTryToSync()) {
+            T current = target.getAttachedOrCreate(fabricType);
+            try {
+                AttachmentChange change = new AttachmentChange(impl.fabric_getSyncTargetInfo(), fabricType, current);
+                impl.fabric_syncChange(fabricType, change);
+            } finally {
+                // Also marks block entities and chunks dirty for persistence and deferred chunk sync.
+                impl.fabric_markChanged(fabricType);
+            }
+        }
     }
 
     default <T> T getData(Supplier<? extends AttachmentType<T>> type) {

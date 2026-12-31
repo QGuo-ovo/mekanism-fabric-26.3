@@ -3,6 +3,7 @@ package io.github.joelyeen.mekanismfabric.compat.fluids;
 import java.lang.reflect.Field;
 import java.util.List;
 import java.util.function.Predicate;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.tags.TagKey;
@@ -10,99 +11,131 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.level.material.Fluid;
+import net.minecraft.world.level.material.FluidState;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Bridges NeoForge's {@code FluidType} physics onto vanilla 26.3's tag based fluid handling ({@code EntityFluidInteraction}).
- * <ul>
- *   <li>Every {@link BaseFlowingFluid} (Mekanism fluids, milk) counts as {@code minecraft:water} for entity interaction only (see
- *   {@code EntityFluidInteractionMixin}): swimming, drowning/air bar, buoyancy, extinguishing and currents. The real fluid tag is untouched.</li>
- *   <li>The movement itself is replaced by {@link FluidType#move} (see {@code LivingEntityFluidMixin}), like NeoForge does.</li>
- * </ul>
+ * Bridges modded fluid physics onto vanilla's per-fluid {@code EntityFluidInteraction} trackers. Reflection failures
+ * (including linkage errors during accessor initialization) fall back to inspecting block fluid states rather than
+ * crashing entity movement or swimming code.
  */
 public final class FluidPhysics {
 
     private static final Logger LOGGER = LoggerFactory.getLogger("mekanism/fluid-physics");
-    private static @Nullable Field INTERACTION;
-    private static @Nullable Field TRACKERS;
-    private static @Nullable Field TRACKER_FLUID;
-    private static @Nullable Field TRACKER_HEIGHT;
-    private static boolean failed;
+    private static volatile boolean failed;
 
     private FluidPhysics() {
     }
 
-    /** Replacement for {@code Holder.is(tag)} inside {@code EntityFluidInteraction}. */
     public static boolean matches(Holder<?> holder, TagKey<?> tag) {
+        if (holder == null || tag == null) {
+            return false;
+        }
         @SuppressWarnings({"unchecked", "rawtypes"})
         boolean is = holder.is((TagKey) tag);
-        return is || tag == FluidTags.WATER && holder.value() instanceof BaseFlowingFluid;
+        return is || (tag == FluidTags.WATER && holder.value() instanceof BaseFlowingFluid);
     }
 
-    /** {@return the fluid type of the modded fluid the entity is deepest in, or null if vanilla water/lava is deeper or there is none} */
     public static @Nullable FluidType getModdedFluidType(Entity entity) {
-        Fluid fluid = getDeepestFluid(entity, null);
+        Fluid fluid = deepestFluid(entity, null, new double[1]);
         return fluid instanceof BaseFlowingFluid base ? base.getFluidType() : null;
     }
 
-    /** {@return the maximum height of the entity inside fluids of the given type} */
     public static double getHeight(Entity entity, FluidType type) {
-        double[] max = {0};
-        getDeepestFluid(entity, fluid -> fluid.getFluidType() == type, max);
-        return max[0];
+        double[] height = new double[1];
+        deepestFluid(entity, fluid -> fluid.getFluidType() == type, height);
+        return height[0];
     }
 
-    private static @Nullable Fluid getDeepestFluid(Entity entity, @Nullable Predicate<Fluid> filter) {
-        return getDeepestFluid(entity, filter, new double[1]);
-    }
-
-    private static @Nullable Fluid getDeepestFluid(Entity entity, @Nullable Predicate<Fluid> filter, double[] heightOut) {
-        if (failed) {
-            return null;
+    private static @Nullable Fluid deepestFluid(Entity entity, @Nullable Predicate<Fluid> filter, double[] heightOut) {
+        heightOut[0] = 0;
+        if (!failed) {
+            try {
+                List<?> trackers = Accessors.trackerList(entity);
+                Fluid best = null;
+                double bestHeight = 0;
+                for (Object tracker : trackers) {
+                    double height = Accessors.height(tracker);
+                    if (height <= bestHeight) {
+                        continue;
+                    }
+                    Object holderObj = Accessors.fluidHolder(tracker);
+                    if (holderObj instanceof Holder<?> holder && holder.value() instanceof Fluid fluid && (filter == null || filter.test(fluid))) {
+                        best = fluid;
+                        bestHeight = height;
+                    }
+                }
+                heightOut[0] = bestHeight;
+                if (best != null) {
+                    return best;
+                }
+            } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
+                failed = true;
+                LOGGER.warn("Could not read entity fluid interaction trackers, falling back to block fluid lookup", e);
+            }
         }
-        try {
-            if (INTERACTION == null) {
-                INTERACTION = field(Entity.class, "fluidInteraction");
-                Class<?> interaction = INTERACTION.getType();
-                TRACKERS = field(interaction, "fluidTrackers");
-                Class<?> tracker = Class.forName("net.minecraft.world.entity.EntityFluidInteraction$Tracker");
-                TRACKER_FLUID = field(tracker, "fluidType");
-                TRACKER_HEIGHT = field(tracker, "height");
-            }
-            Object interaction = INTERACTION.get(entity);
-            if (interaction == null) {
-                return null;
-            }
-            Fluid best = null;
-            double bestHeight = 0;
-            for (Object tracker : (List<?>) TRACKERS.get(interaction)) {
-                double height = TRACKER_HEIGHT.getDouble(tracker);
-                Fluid fluid = ((Holder<?>) TRACKER_FLUID.get(tracker)).value() instanceof Fluid f ? f : null;
-                if (fluid != null && height > bestHeight && (filter == null || filter.test(fluid))) {
+        Fluid best = null;
+        double bestHeight = 0;
+        BlockPos feet = BlockPos.containing(entity.getX(), entity.getY(), entity.getZ());
+        for (int dy = 0; dy < 3; dy++) {
+            FluidState state = entity.level().getFluidState(feet.above(dy));
+            if (!state.isEmpty()) {
+                Fluid fluid = state.getType();
+                double approxHeight = Math.max(0.0, Math.min(1.0, state.getHeight(entity.level(), feet.above(dy))));
+                if (filter == null || filter.test(fluid)) {
                     best = fluid;
-                    bestHeight = height;
+                    bestHeight = approxHeight;
+                    break;
                 }
             }
-            heightOut[0] = bestHeight;
-            return best;
-        } catch (ReflectiveOperationException | RuntimeException e) {
-            LOGGER.error("Could not read the entity fluid interaction; modded fluid physics disabled", e);
-            failed = true;
-            return null;
         }
+        heightOut[0] = bestHeight;
+        return best;
     }
 
-    private static Field field(Class<?> clazz, String name) throws NoSuchFieldException {
-        Field field = clazz.getDeclaredField(name);
-        field.setAccessible(true);
-        return field;
-    }
-
-    /** {@return the entity's swim speed multiplier; 1 for entities that lack the NeoForge attribute} */
     public static double swimSpeed(LivingEntity entity) {
         AttributeInstance attribute = entity.getAttribute(io.github.joelyeen.mekanismfabric.compat.common.NeoForgeMod.SWIM_SPEED);
         return attribute == null ? 1 : attribute.getValue();
+    }
+
+    private static final class Accessors {
+
+        private static final Field INTERACTION;
+        private static final Field TRACKERS;
+        private static final Field TRACKER_FLUID;
+        private static final Field TRACKER_HEIGHT;
+
+        static {
+            try {
+                INTERACTION = field(Entity.class, "fluidInteraction");
+                TRACKERS = field(INTERACTION.getType(), "fluidTrackers");
+                Class<?> trackerClass = Class.forName("net.minecraft.world.entity.EntityFluidInteraction$Tracker");
+                TRACKER_FLUID = field(trackerClass, "fluidType");
+                TRACKER_HEIGHT = field(trackerClass, "height");
+            } catch (ReflectiveOperationException e) {
+                throw new IllegalStateException("Failed to initialize fluid tracker accessors", e);
+            }
+        }
+
+        private static Field field(Class<?> type, String name) throws NoSuchFieldException {
+            Field field = type.getDeclaredField(name);
+            field.setAccessible(true);
+            return field;
+        }
+
+        static List<?> trackerList(Entity entity) throws IllegalAccessException {
+            Object interaction = INTERACTION.get(entity);
+            return interaction == null ? List.of() : (List<?>) TRACKERS.get(interaction);
+        }
+
+        static double height(Object tracker) throws IllegalAccessException {
+            return TRACKER_HEIGHT.getDouble(tracker);
+        }
+
+        static Object fluidHolder(Object tracker) throws IllegalAccessException {
+            return TRACKER_FLUID.get(tracker);
+        }
     }
 }

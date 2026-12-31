@@ -6,8 +6,8 @@ import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.resources.Identifier;
 
 /**
- * A named capability: a handler type {@code T} that can be queried with a context {@code C}. Capabilities are
- * unique by name within their kind (block, item, entity), so creating the same one twice returns the same instance.
+ * Identity of a capability: its name, exposed handler type and query context type. Instances are interned per kind so
+ * callers may compare capabilities by identity.
  */
 public abstract class BaseCapability<T, C> {
 
@@ -16,9 +16,9 @@ public abstract class BaseCapability<T, C> {
     private final Class<C> contextClass;
 
     protected BaseCapability(Identifier name, Class<T> typeClass, Class<C> contextClass) {
-        this.name = Objects.requireNonNull(name);
-        this.typeClass = Objects.requireNonNull(typeClass);
-        this.contextClass = Objects.requireNonNull(contextClass);
+        this.name = Objects.requireNonNull(name, "name");
+        this.typeClass = Objects.requireNonNull(typeClass, "typeClass");
+        this.contextClass = Objects.requireNonNull(contextClass, "contextClass");
     }
 
     public Identifier name() {
@@ -36,12 +36,15 @@ public abstract class BaseCapability<T, C> {
     @SuppressWarnings("unchecked")
     static <CAP extends BaseCapability<T, C>, T, C> CAP intern(Map<Identifier, BaseCapability<?, ?>> registry, Identifier name, Class<T> typeClass,
           Class<C> contextClass, CapabilityFactory<CAP, T, C> factory) {
-        BaseCapability<?, ?> existing = registry.computeIfAbsent(name, key -> factory.create(key, typeClass, contextClass));
-        if (existing.typeClass != typeClass || existing.contextClass != contextClass) {
-            throw new IllegalStateException("Capability " + name + " already exists with type " + existing.typeClass.getName() + " and context "
-                                            + existing.contextClass.getName());
+        Objects.requireNonNull(name, "name");
+        Objects.requireNonNull(typeClass, "typeClass");
+        Objects.requireNonNull(contextClass, "contextClass");
+        BaseCapability<?, ?> capability = registry.computeIfAbsent(name, key -> factory.create(key, typeClass, contextClass));
+        if (capability.typeClass != typeClass || capability.contextClass != contextClass) {
+            throw new IllegalStateException("Capability " + name + " already exists with type " + capability.typeClass.getName()
+                                            + " and context " + capability.contextClass.getName());
         }
-        return (CAP) existing;
+        return (CAP) capability;
     }
 
     static Map<Identifier, BaseCapability<?, ?>> newRegistry() {

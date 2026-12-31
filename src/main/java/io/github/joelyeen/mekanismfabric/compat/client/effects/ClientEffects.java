@@ -13,6 +13,7 @@ import io.github.joelyeen.mekanismfabric.compat.client.event.RegisterPictureInPi
 import io.github.joelyeen.mekanismfabric.compat.client.event.SubmitCustomGeometryEvent;
 import io.github.joelyeen.mekanismfabric.compat.client.renderstate.RegisterRenderStateModifiersEvent;
 import io.github.joelyeen.mekanismfabric.compat.registry.CompatBootstrap;
+import java.lang.reflect.Constructor;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -32,38 +33,29 @@ import net.minecraft.client.gui.render.pip.PictureInPictureRenderer;
 import net.minecraft.client.particle.ParticleEngine;
 import net.minecraft.client.particle.ParticleGroup;
 import net.minecraft.client.particle.ParticleRenderType;
-import net.minecraft.client.renderer.entity.state.EntityRenderState;
-import net.minecraft.client.renderer.entity.state.LivingEntityRenderState;
+import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.core.BlockPos;
+import net.minecraft.client.renderer.feature.FeatureRenderer;
+import net.minecraft.client.renderer.feature.FeatureRendererType;
 import net.minecraft.client.renderer.state.level.BlockOutlineRenderState;
 import net.minecraft.client.renderer.state.level.LevelRenderState;
-import net.minecraft.core.BlockPos;
+import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.shapes.CollisionContext;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Wires the client effect registrations that nothing posted or applied before: item decorations, particle providers and
- * groups, feature renderers (bolts, lasers, billboards, outlines), picture-in-picture renderers, render state modifiers and
- * custom block outlines.
- * <p>
- * Every hook below was checked against the 26.3 API dump / javap of the merged jar and fabric-rendering-v1 27.3.2 /
- * fabric-particles-v1 5.0.29:
- * <ul>
- *   <li>feature renderers: {@code FeatureRendererRegistry.register(FeatureRendererType, Supplier)}; Fabric's FeatureRenderDispatcherMixin
- *       copies them into the dispatcher's {@code FeatureRendererMap} at construction (so this MUST run during client init).</li>
- *   <li>submits: {@link SpecialSubmits} -> {@code OrderedSubmitNodeCollector#submitCustom(SubmitRenderPhases.X, node)}.</li>
- *   <li>PiP: {@code PictureInPictureRendererRegistry.register(Factory)} (also needs to run before the GuiRenderer is built).</li>
- *   <li>item decorations: {@code ExtractItemDecorationsCallback.EVENT}.</li>
- *   <li>block outlines: {@code LevelExtractionEvents.AFTER_BLOCK_OUTLINE_EXTRACTION} + {@code LevelRenderEvents.BEFORE_BLOCK_OUTLINE}.</li>
- *   <li>particle groups / render state modifiers: no Fabric API, see ParticleEngineGroupsMixin / EntityStateModifiersMixin.</li>
- * </ul>
- * Call {@link #init()} once from {@code ClientBootstrap.init()} AFTER the {@code MekanismClient} construction / particle provider
- * event (it reads {@code ClientBootstrap.particleProviders}).
+ * Wires Mekanism's client effect registrations onto native Fabric rendering/particle APIs:
+ * feature renderers, item decorations, particle providers and groups, picture-in-picture renderers,
+ * entity render-state modifiers, custom block outlines and world-space custom geometry submits.
+ * All callbacks registered here are invoked by Fabric on the client/render main thread.
  */
 public final class ClientEffects {
 
@@ -72,15 +64,12 @@ public final class ClientEffects {
     private static final List<RegisterFeatureRenderersEvent.Entry> FEATURE_RENDERERS = new ArrayList<>();
     private static final List<RegisterParticleGroupsEvent.Entry> PARTICLE_GROUPS = new ArrayList<>();
     private static final List<RegisterPictureInPictureRenderersEvent.Entry> PIPS = new ArrayList<>();
-    private static final List<RegisterRenderStateModifiersEvent.Entry> STATE_MODIFIERS = new ArrayList<>();
-    /** {@link #STATE_MODIFIERS} with the support check resolved once at init, so rendering never inspects renderer classes. */
     private static final List<PreparedModifier> PREPARED_MODIFIERS = new ArrayList<>();
     private static final Map<Item, List<IItemDecorator>> DECORATORS = new LinkedHashMap<>();
-    /** Custom block outline renderers collected during the last outline extraction. */
     private static final List<CustomBlockOutlineRenderer> PENDING_OUTLINES = new ArrayList<>();
-    private static List<ParticleRenderType> particleOrder;
-    private static boolean modifierWarned;
-    private static boolean initialized;
+    private static volatile List<ParticleRenderType> particleOrder;
+    private static volatile boolean modifierWarned;
+    private static volatile boolean initialized;
 
     private record PreparedModifier(boolean supported, String rawTypeName, BiConsumer<Object, Object> modifier) {
     }
@@ -88,11 +77,12 @@ public final class ClientEffects {
     private ClientEffects() {
     }
 
-    public static void init() {
+    public static synchronized void init() {
         if (initialized) {
             return;
         }
         initialized = true;
+
         RegisterFeatureRenderersEvent features = new RegisterFeatureRenderersEvent();
         CompatBootstrap.MOD_BUS.post(features);
         FEATURE_RENDERERS.addAll(features.entries());
@@ -107,10 +97,8 @@ public final class ClientEffects {
 
         RegisterRenderStateModifiersEvent modifiers = new RegisterRenderStateModifiersEvent();
         CompatBootstrap.MOD_BUS.post(modifiers);
-        STATE_MODIFIERS.addAll(modifiers.entries());
-        for (RegisterRenderStateModifiersEvent.Entry entry : STATE_MODIFIERS) {
+        for (RegisterRenderStateModifiersEvent.Entry entry : modifiers.entries()) {
             String raw = entry.rendererType().getRawType().getSimpleName();
-            //Only living entity renderers are registered upstream; other renderer types would need the renderer instance
             boolean supported = raw.equals("LivingEntityRenderer") || raw.equals("EntityRenderer");
             @SuppressWarnings("unchecked")
             BiConsumer<Object, Object> modifier = (BiConsumer<Object, Object>) entry.modifier();
@@ -120,11 +108,19 @@ public final class ClientEffects {
         RegisterItemDecorationsEvent decorations = new RegisterItemDecorationsEvent();
         CompatBootstrap.MOD_BUS.post(decorations);
         for (RegisterItemDecorationsEvent.Entry entry : decorations.entries()) {
-            DECORATORS.computeIfAbsent(entry.item().asItem(), _ -> new ArrayList<>()).add(entry.decorator());
+            if (entry.item() != null && entry.decorator() != null) {
+                DECORATORS.computeIfAbsent(entry.item().asItem(), key -> new ArrayList<>()).add(entry.decorator());
+            }
         }
 
         registerFeatureRenderers();
-        applyParticleProviders(ClientBootstrap.particleProviders);
+        RegisterParticleProvidersEvent providers = ClientBootstrap.particleProviders;
+        if (providers == null) {
+            providers = new RegisterParticleProvidersEvent();
+            CompatBootstrap.MOD_BUS.post(providers);
+            ClientBootstrap.particleProviders = providers;
+        }
+        applyParticleProviders(providers);
         registerPips();
         if (!DECORATORS.isEmpty()) {
             ExtractItemDecorationsCallback.EVENT.register(ClientEffects::decorate);
@@ -132,7 +128,7 @@ public final class ClientEffects {
         registerOutlineHooks();
         registerCustomGeometryHook();
         LOGGER.info("Client effects: {} feature renderers, {} particle groups, {} PiPs, {} state modifiers, {} decorated items",
-              FEATURE_RENDERERS.size(), PARTICLE_GROUPS.size(), PIPS.size(), STATE_MODIFIERS.size(), DECORATORS.size());
+              FEATURE_RENDERERS.size(), PARTICLE_GROUPS.size(), PIPS.size(), PREPARED_MODIFIERS.size(), DECORATORS.size());
     }
 
     // ---------------------------------------------------------------- feature renderers
@@ -140,31 +136,44 @@ public final class ClientEffects {
     @SuppressWarnings({"unchecked", "rawtypes"})
     private static void registerFeatureRenderers() {
         for (RegisterFeatureRenderersEvent.Entry entry : FEATURE_RENDERERS) {
+            if (!(entry.renderer() instanceof FeatureRenderer<?> first)) {
+                LOGGER.warn("Ignoring non FeatureRenderer registration: {}", entry.renderer());
+                continue;
+            }
+            if (!(entry.type() instanceof FeatureRendererType type)) {
+                LOGGER.warn("Ignoring invalid FeatureRendererType registration: {}", entry.type());
+                continue;
+            }
             try {
-                //Fabric calls the supplier once per FeatureRenderDispatcher (FeatureRenderDispatcher.<init>) and the dispatcher closes its
-                //renderers with itself, so hand out the registered instance first and fresh no-arg instances for any later dispatcher.
-                boolean[] used = {false};
-                Supplier<net.minecraft.client.renderer.feature.FeatureRenderer> supplier = () -> {
-                    net.minecraft.client.renderer.feature.FeatureRenderer first = (net.minecraft.client.renderer.feature.FeatureRenderer) entry.renderer();
-                    if (!used[0]) {
-                        used[0] = true;
-                        return first;
-                    }
-                    try {
-                        return (net.minecraft.client.renderer.feature.FeatureRenderer) first.getClass().getDeclaredConstructor().newInstance();
-                    } catch (ReflectiveOperationException | RuntimeException e) {
-                        LOGGER.warn("Second FeatureRenderDispatcher: reusing the {} instance (no accessible no-arg constructor)", first.getClass().getSimpleName());
-                        return first;
-                    }
-                };
-                FeatureRendererRegistry.register((net.minecraft.client.renderer.feature.FeatureRendererType) entry.type(), (Supplier) supplier);
+                registerFeatureTyped(type, first);
             } catch (RuntimeException e) {
                 LOGGER.error("Could not register feature renderer {}", entry.renderer(), e);
             }
         }
     }
 
-    // ---------------------------------------------------------------- item decorations (ExtractItemDecorationsCallback)
+    @SuppressWarnings("unchecked")
+    private static <T extends net.minecraft.client.renderer.feature.submit.SubmitNode> void registerFeatureTyped(FeatureRendererType<T> type, FeatureRenderer<?> renderer) {
+        FeatureRenderer<T> first = (FeatureRenderer<T>) renderer;
+        boolean[] handedOut = {false};
+        Supplier<FeatureRenderer<T>> supplier = () -> {
+            if (!handedOut[0]) {
+                handedOut[0] = true;
+                return first;
+            }
+            try {
+                Constructor<?> ctor = first.getClass().getDeclaredConstructor();
+                ctor.setAccessible(true);
+                return (FeatureRenderer<T>) ctor.newInstance();
+            } catch (ReflectiveOperationException | RuntimeException e) {
+                //Fallback to the shared instance if a second dispatcher is ever created and there is no no-arg ctor.
+                return first;
+            }
+        };
+        FeatureRendererRegistry.register(type, supplier);
+    }
+
+    // ---------------------------------------------------------------- item decorations
 
     public static void decorate(GuiGraphicsExtractor graphics, Font font, ItemStack stack, int x, int y) {
         if (stack.isEmpty() || DECORATORS.isEmpty()) {
@@ -178,66 +187,70 @@ public final class ClientEffects {
         }
     }
 
-    // ---------------------------------------------------------------- particle groups (called from ParticleEngineGroupsMixin)
+    // ---------------------------------------------------------------- particle groups (ParticleEngineGroupsMixin)
 
-    /** @return the group for the render type, or null if it is not a mod type. */
-    public static ParticleGroup<?> createParticleGroup(Object renderType, ParticleEngine engine) {
+    /** @return the group for a modded render type, or {@code null} when vanilla should handle the type. */
+    public static @Nullable ParticleGroup<?> createParticleGroup(Object renderType, ParticleEngine engine) {
+        if (renderType == null) {
+            return null;
+        }
         for (RegisterParticleGroupsEvent.Entry entry : PARTICLE_GROUPS) {
             if (entry.type() == renderType || entry.type().equals(renderType)) {
-                return (ParticleGroup<?>) entry.factory().apply(engine);
+                Object created = entry.factory().apply(engine);
+                return created instanceof ParticleGroup<?> group ? group : null;
             }
         }
         return null;
     }
 
-    /**
-     * ParticleEngine.extract only walks the immutable static RENDER_ORDER list (SINGLE_QUADS, ITEM_PICKUP, ELDER_GUARDIANS), so a mod
-     * group would be ticked but never extracted. The mixin redirects that read to this list (vanilla order + mod types).
-     */
+    /** Vanilla's immutable {@code RENDER_ORDER} extended with modded particle render types. */
     public static List<ParticleRenderType> particleRenderOrder(List<ParticleRenderType> vanilla) {
         if (PARTICLE_GROUPS.isEmpty()) {
             return vanilla;
         }
         List<ParticleRenderType> order = particleOrder;
         if (order == null || order.size() < vanilla.size()) {
-            order = new ArrayList<>(vanilla);
+            List<ParticleRenderType> merged = new ArrayList<>(vanilla);
             for (RegisterParticleGroupsEvent.Entry entry : PARTICLE_GROUPS) {
-                if (entry.type() instanceof ParticleRenderType type && !order.contains(type)) {
-                    order.add(type);
+                if (entry.type() instanceof ParticleRenderType type && !merged.contains(type)) {
+                    merged.add(type);
                 }
             }
+            order = List.copyOf(merged);
             particleOrder = order;
         }
         return order;
     }
 
-    // ---------------------------------------------------------------- render state modifiers (called from EntityStateModifiersMixin)
+    // ---------------------------------------------------------------- render state modifiers (mixins)
 
-    public static void applyStateModifiers(Entity entity, EntityRenderState state) {
+    public static void applyStateModifiers(Entity entity, net.minecraft.client.renderer.entity.state.@Nullable EntityRenderState state) {
         if (PREPARED_MODIFIERS.isEmpty() || state == null) {
             return;
         }
         if (state instanceof io.github.joelyeen.mekanismfabric.compat.client.inject.IEntityRenderStateExtension ext) {
             try {
-                //Render states may be reused, so drop part visibility overrides from a previous extraction
+                //Render states are pooled and reused; clear visibility overrides from the previous frame before applying new ones.
                 ext.getModelPartVisibilityOverrides().clear();
             } catch (UnsupportedOperationException ignored) {
+                //Immutable extension map: nothing to clear.
             }
+        }
+        if (!(entity instanceof LivingEntity)) {
+            return;
         }
         for (PreparedModifier entry : PREPARED_MODIFIERS) {
             if (!entry.supported()) {
                 if (!modifierWarned) {
                     modifierWarned = true;
-                    LOGGER.warn("Render state modifier for {} is not supported yet", entry.rawTypeName());
+                    LOGGER.warn("Render state modifier for {} is not supported", entry.rawTypeName());
                 }
                 continue;
             }
-            if (entity instanceof LivingEntity && state instanceof LivingEntityRenderState) {
-                try {
-                    entry.modifier().accept(entity, state);
-                } catch (ClassCastException ignored) {
-                    //modifier targets a more specific entity/state type
-                }
+            try {
+                entry.modifier().accept(entity, state);
+            } catch (ClassCastException ignored) {
+                //Modifier targets a narrower entity or render-state subclass (e.g. HumanoidRenderState) than this state.
             }
         }
     }
@@ -245,38 +258,39 @@ public final class ClientEffects {
     // ---------------------------------------------------------------- custom geometry
 
     private static void registerCustomGeometryHook() {
-        //Fabric's COLLECT_SUBMITS runs at the end of LevelRenderer.submitFeatures with the world-space (untranslated) PoseStack and the
-        //frame's SubmitNodeCollector, which is exactly what NeoForge's SubmitCustomGeometryEvent carries (subscribers translate by -camera).
-        LevelRenderEvents.COLLECT_SUBMITS.register(context ->
-              NeoForge.EVENT_BUS.post(new SubmitCustomGeometryEvent(context.levelState(), context.poseStack(), context.submitNodeCollector())));
+        LevelRenderEvents.COLLECT_SUBMITS.register(context -> {
+            if (NeoForge.hasListeners(SubmitCustomGeometryEvent.class)) {
+                NeoForge.EVENT_BUS.post(new SubmitCustomGeometryEvent(context.levelState(), context.poseStack(), context.submitNodeCollector()));
+            }
+        });
     }
 
     // ---------------------------------------------------------------- block outlines
 
     private static void registerOutlineHooks() {
-        //Runs on every return of LevelExtractor.extractBlockOutline(Camera, LevelRenderState); levelState().blockOutlineRenderState is
-        //null when nothing is targeted (miss, air, outside the world border).
         LevelExtractionEvents.AFTER_BLOCK_OUTLINE_EXTRACTION.register((context, hit) -> {
             PENDING_OUTLINES.clear();
             LevelRenderState levelState = context.levelState();
+            if (levelState == null) {
+                return;
+            }
             BlockOutlineRenderState outline = levelState.blockOutlineRenderState;
-            if (outline == null || !(hit instanceof BlockHitResult blockHit)) {
+            if (outline == null || !(hit instanceof BlockHitResult blockHit) || context.level() == null) {
                 return;
             }
             Minecraft minecraft = Minecraft.getInstance();
             BlockPos pos = outline.pos();
+            Entity cameraEntity = context.camera() != null ? context.camera().entity() : null;
+            CollisionContext collision = CollisionContext.of(cameraEntity != null ? cameraEntity : minecraft.player);
+            BlockState blockState = context.level().getBlockState(pos);
             ExtractBlockOutlineRenderStateEvent event = new ExtractBlockOutlineRenderStateEvent(minecraft.levelExtractor, context.level(), pos,
-                  context.level().getBlockState(pos), blockHit, CollisionContext.of(context.camera().entity()), outline.isTranslucent(),
-                  outline.highContrast(), context.camera(), levelState);
+                  blockState, blockHit, collision, outline.isTranslucent(), outline.highContrast(), context.camera(), levelState);
             if (NeoForge.EVENT_BUS.post(event).isCanceled()) {
-                //Cancelling means no outline at all
                 levelState.blockOutlineRenderState = null;
             } else {
                 PENDING_OUTLINES.addAll(event.getCustomRenderers());
             }
         });
-        //Runs at the head of LevelRenderer.submitBlockOutline(PoseStack, SubmitNodeCollector, LevelRenderState) with the camera-relative (untranslated)
-        //pose stack, which is what the ported renderers expect (they translate by pos - camera themselves). Return false cancels vanilla's outline.
         LevelRenderEvents.BEFORE_BLOCK_OUTLINE.register((context, state) -> {
             if (state == null || PENDING_OUTLINES.isEmpty()) {
                 return true;
@@ -287,41 +301,54 @@ public final class ClientEffects {
 
     public static void setPendingOutlines(List<CustomBlockOutlineRenderer> renderers) {
         PENDING_OUTLINES.clear();
-        PENDING_OUTLINES.addAll(renderers);
-    }
-
-    /** @return true if vanilla's own outline should be skipped. */
-    public static boolean runCustomOutlines(com.mojang.blaze3d.vertex.PoseStack poseStack, net.minecraft.client.renderer.SubmitNodeCollector collector,
-          BlockOutlineRenderState state, LevelRenderState levelState) {
-        boolean cancel = false;
-        for (CustomBlockOutlineRenderer renderer : PENDING_OUTLINES) {
-            cancel |= renderer.render(state, collector, poseStack, levelState);
+        if (renderers != null) {
+            PENDING_OUTLINES.addAll(renderers);
         }
-        return cancel;
     }
 
-    // ---------------------------------------------------------------- particle providers (fabric-particles-v1 ParticleProviderRegistry)
+    /** @return true if vanilla's own block outline should be skipped. */
+    public static boolean runCustomOutlines(com.mojang.blaze3d.vertex.PoseStack poseStack, SubmitNodeCollector collector,
+          BlockOutlineRenderState state, LevelRenderState levelState) {
+        boolean cancelVanilla = false;
+        for (CustomBlockOutlineRenderer renderer : PENDING_OUTLINES) {
+            cancelVanilla |= renderer.render(state, collector, poseStack, levelState);
+        }
+        return cancelVanilla;
+    }
 
-    @SuppressWarnings({"unchecked", "rawtypes"})
+    // ---------------------------------------------------------------- particle providers
+
     private static void applyParticleProviders(RegisterParticleProvidersEvent event) {
         if (event == null || event.entries().isEmpty()) {
             return;
         }
         ParticleProviderRegistry registry = ParticleProviderRegistry.getInstance();
         for (RegisterParticleProvidersEvent.Entry<?> entry : event.entries()) {
-            RegisterParticleProvidersEvent.Entry raw = entry;
-            //FabricSpriteSet extends SpriteSet
-            registry.register(raw.type(), (ParticleProviderRegistry.PendingParticleProvider) sprites -> raw.registration().create(sprites));
+            registerProvider(registry, entry);
         }
         LOGGER.info("Registered {} particle providers", event.entries().size());
     }
 
-    // ---------------------------------------------------------------- picture in picture (fabric-rendering-v1 PictureInPictureRendererRegistry)
+    private static <T extends ParticleOptions> void registerProvider(ParticleProviderRegistry registry, RegisterParticleProvidersEvent.Entry<T> entry) {
+        ParticleProviderRegistry.PendingParticleProvider<T> pending = sprites -> entry.registration().create(sprites);
+        registry.register(entry.type(), pending);
+    }
+
+    // ---------------------------------------------------------------- picture in picture
 
     private static void registerPips() {
         for (RegisterPictureInPictureRenderersEvent.Entry entry : PIPS) {
-            //Upstream renderers have no-arg constructors; the Fabric context (Minecraft) is not needed
-            PictureInPictureRendererRegistry.register(_ -> (PictureInPictureRenderer<?>) entry.factory().get());
+            try {
+                PictureInPictureRendererRegistry.register(context -> {
+                    Object renderer = entry.factory().get();
+                    if (!(renderer instanceof PictureInPictureRenderer<?> pip)) {
+                        throw new IllegalStateException("Registered PiP factory returned non PictureInPictureRenderer: " + renderer);
+                    }
+                    return pip;
+                });
+            } catch (RuntimeException e) {
+                LOGGER.error("Could not register picture-in-picture renderer {}", entry.stateType(), e);
+            }
         }
         if (!PIPS.isEmpty()) {
             LOGGER.info("Registered {} picture-in-picture renderers", PIPS.size());

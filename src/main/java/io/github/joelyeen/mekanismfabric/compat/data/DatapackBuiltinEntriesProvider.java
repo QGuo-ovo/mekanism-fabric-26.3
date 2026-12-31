@@ -1,6 +1,6 @@
 package io.github.joelyeen.mekanismfabric.compat.data;
 
-/** Only referenced from documentation upstream. Data generation is not part of the port. */
+/** Marker holder for built-in datapack entry generation helpers. */
 public final class DatapackBuiltinEntriesProvider {
 
     private DatapackBuiltinEntriesProvider() {

@@ -4,16 +4,17 @@ import io.github.joelyeen.mekanismfabric.compat.bus.Event;
 import io.github.joelyeen.mekanismfabric.compat.bus.IModBusEvent;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Function;
+import net.minecraft.client.particle.ParticleEngine;
 
-/** Registers custom particle groups. Not wired yet. */
 public class RegisterParticleGroupsEvent extends Event implements IModBusEvent {
 
-    public record Entry(Object type, java.util.function.Function<net.minecraft.client.particle.ParticleEngine, ?> factory) {
+    public record Entry(Object type, Function<ParticleEngine, ?> factory) {
     }
 
     private final List<Entry> entries = new ArrayList<>();
 
-    public void register(Object type, java.util.function.Function<net.minecraft.client.particle.ParticleEngine, ?> factory) {
+    public void register(Object type, Function<ParticleEngine, ?> factory) {
         entries.add(new Entry(type, factory));
     }
 

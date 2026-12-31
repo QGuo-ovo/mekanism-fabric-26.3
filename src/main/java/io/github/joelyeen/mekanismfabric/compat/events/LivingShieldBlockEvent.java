@@ -4,7 +4,7 @@ import io.github.joelyeen.mekanismfabric.compat.bus.ICancellableEvent;
 import io.github.joelyeen.mekanismfabric.compat.common.damagesource.DamageContainer;
 import net.minecraft.world.entity.LivingEntity;
 
-/** Fired when a shield (or other blocking item) is about to block damage. Cancelling means the damage is not blocked. */
+/** Fired when a shield (or blocking item) is about to block damage. Cancelling disables the block. */
 public class LivingShieldBlockEvent extends LivingEvent implements ICancellableEvent {
 
     private final DamageContainer container;
@@ -44,7 +44,6 @@ public class LivingShieldBlockEvent extends LivingEvent implements ICancellableE
         return originalBlock;
     }
 
-    /** @return whether the damage is blocked after listeners ran. */
     public boolean getBlocked() {
         return blocked && !isCanceled();
     }

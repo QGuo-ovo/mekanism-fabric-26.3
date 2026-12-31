@@ -4,30 +4,34 @@ import io.github.joelyeen.mekanismfabric.compat.transfer.TransferPreconditions;
 import io.github.joelyeen.mekanismfabric.compat.transfer.item.ItemResource;
 import io.github.joelyeen.mekanismfabric.compat.transfer.transaction.SnapshotJournal;
 import io.github.joelyeen.mekanismfabric.compat.transfer.transaction.TransactionContext;
-import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.item.ItemStack;
 
-/** Base for accesses to a place that holds one stack and can have that stack replaced. */
+/** Base class for accesses backed by a replaceable single {@link ItemStack} slot, with snapshot rollback. */
 abstract class SlotItemAccess extends SnapshotJournal<ItemStack> implements ItemAccess {
 
     protected abstract ItemStack stack();
 
     protected abstract void set(ItemStack stack);
 
-    /** {@return the most items the place can hold} */
+    /** {@return the maximum number of items this slot can hold regardless of item type} */
     protected int slotLimit() {
         return Integer.MAX_VALUE;
     }
 
+    /** Hook for subclasses (e.g. containers) to be notified after commit or rollback. */
+    protected void onAccessChanged() {
+    }
+
     @Override
     public ItemResource getResource() {
-        return ItemResource.of(stack());
+        ItemStack current = stack();
+        return current.isEmpty() ? ItemResource.EMPTY : ItemResource.of(current);
     }
 
     @Override
     public int getAmount() {
-        ItemStack stack = stack();
-        return stack.isEmpty() ? 0 : stack.getCount();
+        ItemStack current = stack();
+        return current.isEmpty() ? 0 : current.getCount();
     }
 
     @Override
@@ -37,23 +41,29 @@ abstract class SlotItemAccess extends SnapshotJournal<ItemStack> implements Item
             return 0;
         }
         ItemStack current = stack();
-        int max = Math.min(slotLimit(), resource.toStack(1).getOrDefault(DataComponents.MAX_STACK_SIZE, 64));
-        if (current.isEmpty()) {
-            int inserted = Math.min(amount, max);
-            if (inserted > 0) {
-                updateSnapshots(transaction);
-                set(resource.toStack(inserted));
-            }
-            return Math.max(inserted, 0);
-        } else if (resource.matches(current)) {
-            int inserted = Math.min(amount, max - current.getCount());
-            if (inserted > 0) {
-                updateSnapshots(transaction);
-                current.grow(inserted);
-            }
-            return Math.max(inserted, 0);
+        int max = Math.min(slotLimit(), resource.getMaxStackSize());
+        if (max <= 0) {
+            return 0;
         }
-        return 0;
+        int inserted;
+        if (current.isEmpty()) {
+            inserted = Math.min(amount, max);
+            updateSnapshots(transaction);
+            set(resource.toStack(inserted));
+        } else if (resource.matches(current)) {
+            inserted = Math.min(amount, max - current.getCount());
+            if (inserted <= 0) {
+                return 0;
+            }
+            updateSnapshots(transaction);
+            current.grow(inserted);
+        } else {
+            return 0;
+        }
+        if (transaction == null) {
+            onAccessChanged();
+        }
+        return inserted;
     }
 
     @Override
@@ -66,8 +76,11 @@ abstract class SlotItemAccess extends SnapshotJournal<ItemStack> implements Item
         int extracted = Math.min(amount, current.getCount());
         updateSnapshots(transaction);
         current.shrink(extracted);
-        if (current.isEmpty()) {
+        if (current.isEmpty() || current.getCount() <= 0) {
             set(ItemStack.EMPTY);
+        }
+        if (transaction == null) {
+            onAccessChanged();
         }
         return extracted;
     }
@@ -80,5 +93,11 @@ abstract class SlotItemAccess extends SnapshotJournal<ItemStack> implements Item
     @Override
     protected void revertToSnapshot(ItemStack snapshot) {
         set(snapshot.copy());
+        onAccessChanged();
+    }
+
+    @Override
+    protected void onRootCommit(ItemStack originalState) {
+        onAccessChanged();
     }
 }

@@ -1,13 +1,13 @@
 package io.github.joelyeen.mekanismfabric.compat.client.renderstate;
 
+import com.google.common.reflect.TypeToken;
 import io.github.joelyeen.mekanismfabric.compat.bus.Event;
 import io.github.joelyeen.mekanismfabric.compat.bus.IModBusEvent;
-import com.google.common.reflect.TypeToken;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.BiConsumer;
 
-/** Registers modifiers that run while an entity render state is extracted. Not wired yet. */
+/** Registers modifiers that run after an entity render state is extracted. */
 public class RegisterRenderStateModifiersEvent extends Event implements IModBusEvent {
 
     public record Entry(TypeToken<?> rendererType, BiConsumer<?, ?> modifier) {

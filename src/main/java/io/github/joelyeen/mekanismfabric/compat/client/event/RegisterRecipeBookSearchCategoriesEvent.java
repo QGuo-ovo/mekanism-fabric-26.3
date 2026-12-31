@@ -3,23 +3,29 @@ package io.github.joelyeen.mekanismfabric.compat.client.event;
 import io.github.joelyeen.mekanismfabric.compat.bus.Event;
 import io.github.joelyeen.mekanismfabric.compat.bus.IModBusEvent;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import net.minecraft.world.item.crafting.RecipeBookCategory;
 
-/** Registers recipe book categories. Not wired yet. */
 public class RegisterRecipeBookSearchCategoriesEvent extends Event implements IModBusEvent {
 
-    private final java.util.Map<Object, net.minecraft.world.item.crafting.RecipeBookCategory[]> categories = new java.util.LinkedHashMap<>();
+    private final Map<Object, RecipeBookCategory[]> categories = new LinkedHashMap<>();
     private final List<Object> indexers = new ArrayList<>();
 
-    public void register(Object type, net.minecraft.world.item.crafting.RecipeBookCategory... children) {
-        categories.put(type, children);
+    public void register(Object type, RecipeBookCategory... children) {
+        categories.put(type, children.clone());
     }
 
     public void registerResultIndexer(Object... extractors) {
-        indexers.addAll(java.util.Arrays.asList(extractors));
+        indexers.addAll(List.of(extractors));
     }
 
-    public java.util.Map<Object, net.minecraft.world.item.crafting.RecipeBookCategory[]> categories() {
+    public Map<Object, RecipeBookCategory[]> categories() {
         return categories;
+    }
+
+    public List<Object> indexers() {
+        return indexers;
     }
 }

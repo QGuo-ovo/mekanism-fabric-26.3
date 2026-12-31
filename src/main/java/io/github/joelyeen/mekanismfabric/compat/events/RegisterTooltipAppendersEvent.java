@@ -5,10 +5,11 @@ import io.github.joelyeen.mekanismfabric.compat.bus.IModBusEvent;
 import io.github.joelyeen.mekanismfabric.compat.common.tooltip.TooltipAppender;
 import io.github.joelyeen.mekanismfabric.compat.common.tooltip.TooltipAppenders;
 import io.github.joelyeen.mekanismfabric.compat.common.tooltip.TooltipAppenders.Position;
+import java.util.Objects;
 import java.util.function.Supplier;
 import net.minecraft.core.component.DataComponentType;
 
-/** Mod bus event fired at startup. Appenders are stored in {@link TooltipAppenders} and applied by {@code ItemStackTooltipMixin}. */
+/** Mod bus event registering tooltip appenders applied by the item tooltip mixin. */
 public class RegisterTooltipAppendersEvent extends Event implements IModBusEvent {
 
     public void registerComponentAppenderBefore(Supplier<? extends DataComponentType<?>> type, DataComponentType<?> before, TooltipAppender appender) {

@@ -11,7 +11,7 @@ public abstract class LevelTickEvent extends Event {
         this.level = level;
     }
 
-    /** {@return whether there is time left in this tick; always true here} */
+    /** Whether time remains in this tick; true for synchronous compat dispatch. */
     public boolean hasTime() {
         return true;
     }

@@ -3,7 +3,7 @@ package io.github.joelyeen.mekanismfabric.compat.events;
 import io.github.joelyeen.mekanismfabric.compat.bus.Event;
 import net.minecraft.server.level.ServerLevel;
 
-/** Fired when a chunk's ticket level changes. Nothing posts it yet (docs/PORTING.md). */
+/** Fired when a chunk's ticket level changes on the server. */
 public class ChunkTicketLevelUpdatedEvent extends Event {
 
     private final ServerLevel level;

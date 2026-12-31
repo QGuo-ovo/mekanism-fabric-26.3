@@ -28,4 +28,9 @@ class ContainerSlotItemAccess extends SlotItemAccess {
     protected int slotLimit() {
         return container.getMaxStackSize();
     }
+
+    @Override
+    protected void onAccessChanged() {
+        container.setChanged();
+    }
 }

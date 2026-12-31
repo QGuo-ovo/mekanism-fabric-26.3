@@ -5,9 +5,9 @@ import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.state.level.BlockOutlineRenderState;
 import net.minecraft.client.renderer.state.level.LevelRenderState;
 
-/** Draws a custom block outline. Called by ClientEffects from Fabric LevelRenderEvents.BEFORE_BLOCK_OUTLINE with the camera-relative pose stack. */
+/** Draws a custom block outline during level feature submission. */
 public interface CustomBlockOutlineRenderer {
 
-    /** @return true to cancel the vanilla outline. */
+    /** Returns {@code true} when vanilla's outline should be suppressed. */
     boolean render(BlockOutlineRenderState state, SubmitNodeCollector nodeCollector, PoseStack poseStack, LevelRenderState levelRenderState);
 }

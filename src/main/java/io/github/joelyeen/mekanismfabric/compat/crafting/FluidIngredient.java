@@ -1,35 +1,68 @@
 package io.github.joelyeen.mekanismfabric.compat.crafting;
 
+import com.mojang.datafixers.util.Pair;
 import com.mojang.serialization.Codec;
+import com.mojang.serialization.DataResult;
+import com.mojang.serialization.DynamicOps;
 import io.github.joelyeen.mekanismfabric.compat.fluids.FluidStack;
+import io.github.joelyeen.mekanismfabric.compat.fluids.FluidStackTemplate;
+import io.github.joelyeen.mekanismfabric.compat.fluids.display.FluidStackSlotDisplay;
 import java.util.List;
 import net.minecraft.core.Holder;
 import net.minecraft.core.HolderSet;
+import net.minecraft.core.component.DataComponentPatch;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.core.registries.codec.HolderSetCodec;
+import net.minecraft.world.item.crafting.display.SlotDisplay;
 import net.minecraft.world.level.material.Fluid;
 
-/** A predicate on {@link FluidStack}s. */
+/** Predicate over {@link FluidStack}s matching by fluid holder set and optional components. */
 public abstract class FluidIngredient {
 
-    private static final Codec<FluidIngredient> BASE_CODEC = Codec.lazyInitialized(() -> Codec.either(SimpleFluidIngredient.CODEC, CompoundFluidIngredient.CODEC).xmap(
-          either -> either.map(simple -> (FluidIngredient) simple, compound -> (FluidIngredient) compound),
-          ingredient -> {
-              if (ingredient instanceof SimpleFluidIngredient simple) {
-                  return com.mojang.datafixers.util.Either.left(simple);
-              } else if (ingredient instanceof CompoundFluidIngredient compound) {
-                  return com.mojang.datafixers.util.Either.right(compound);
-              }
-              throw new IllegalStateException("Fluid ingredient type has no codec yet: " + ingredient.getClass().getName());
-          }));
-    /** Accepts a bare fluid id, {@code #tag}, or list of ids, like NeoForge's shorthand. */
-    private static final Codec<FluidIngredient> SHORTHAND_CODEC = net.minecraft.core.registries.BuiltInRegistries.FLUID.holderByNameCodec().listOf().xmap(
-          list -> (FluidIngredient) new SimpleFluidIngredient(HolderSet.direct(list)), FluidIngredient::fluidsAsList);
-    private static final Codec<FluidIngredient> TAG_CODEC = net.minecraft.core.registries.codec.HolderSetCodec.create(net.minecraft.core.registries.Registries.FLUID,
-          net.minecraft.core.registries.BuiltInRegistries.FLUID.holderByNameCodec(), false).xmap(
-          set -> (FluidIngredient) new SimpleFluidIngredient(set), ingredient -> ((SimpleFluidIngredient) ingredient).fluidSet());
-    public static final Codec<FluidIngredient> CODEC = Codec.withAlternative(Codec.withAlternative(BASE_CODEC, TAG_CODEC), SHORTHAND_CODEC);
+    private static final Codec<HolderSet<Fluid>> FLUID_SET_CODEC = HolderSetCodec.create(
+          Registries.FLUID, BuiltInRegistries.FLUID.holderByNameCodec(), false);
 
-    private java.util.List<Holder<Fluid>> fluidsAsList() {
-        return fluids();
+    public static final Codec<FluidIngredient> CODEC = new Codec<>() {
+        @Override
+        public <T> DataResult<Pair<FluidIngredient, T>> decode(DynamicOps<T> ops, T input) {
+            // DataComponentFluidIngredient must be tried before SimpleFluidIngredient, whose MapCodec only requires "fluids"
+            // and would otherwise swallow the map while ignoring its "components" field.
+            DataResult<Pair<FluidIngredient, T>> componentResult = DataComponentFluidIngredient.CODEC.decode(ops, input)
+                  .map(pair -> pair.mapFirst(first -> (FluidIngredient) first));
+            if (componentResult.result().isPresent()) {
+                return componentResult;
+            }
+            DataResult<Pair<FluidIngredient, T>> simpleResult = SimpleFluidIngredient.CODEC.decode(ops, input)
+                  .map(pair -> pair.mapFirst(first -> (FluidIngredient) first));
+            if (simpleResult.result().isPresent()) {
+                return simpleResult;
+            }
+            DataResult<Pair<FluidIngredient, T>> holderSetResult = FLUID_SET_CODEC.decode(ops, input)
+                  .map(pair -> pair.mapFirst(set -> (FluidIngredient) new SimpleFluidIngredient(set)));
+            if (holderSetResult.result().isPresent()) {
+                return holderSetResult;
+            }
+            return CompoundFluidIngredient.CODEC.decode(ops, input)
+                  .map(pair -> pair.mapFirst(first -> (FluidIngredient) first));
+        }
+
+        @Override
+        public <T> DataResult<T> encode(FluidIngredient input, DynamicOps<T> ops, T prefix) {
+            if (input instanceof SimpleFluidIngredient simple) {
+                return FLUID_SET_CODEC.encode(simple.fluidSet(), ops, prefix);
+            }
+            if (input instanceof DataComponentFluidIngredient componentIngredient) {
+                return DataComponentFluidIngredient.CODEC.encode(componentIngredient, ops, prefix);
+            }
+            if (input instanceof CompoundFluidIngredient compound) {
+                return CompoundFluidIngredient.CODEC.encode(compound, ops, prefix);
+            }
+            return DataResult.error(() -> "Unknown FluidIngredient type: " + input.getClass().getName());
+        }
+    };
+
+    public FluidIngredient() {
     }
 
     public static FluidIngredient of(HolderSet<Fluid> fluids) {
@@ -37,26 +70,23 @@ public abstract class FluidIngredient {
     }
 
     public static FluidIngredient of(Fluid... fluids) {
-        return of(HolderSet.direct(Fluid::builtInRegistryHolder, fluids));
+        return new SimpleFluidIngredient(HolderSet.direct(Fluid::builtInRegistryHolder, fluids));
     }
 
     public static FluidIngredient empty() {
-        return of(HolderSet.empty());
+        return new SimpleFluidIngredient(HolderSet.empty());
     }
 
     public abstract boolean test(FluidStack stack);
 
-    /** {@return the fluids this ingredient can match, ignoring components} */
+    /** {@return candidate fluids for display/preview, ignoring component predicates} */
     public abstract List<Holder<Fluid>> fluids();
 
-    /** {@return whether the ingredient only checks the fluid type} */
     public abstract boolean isSimple();
 
-    /** {@return a slot display showing each matching fluid (amount 1; wrappers resize it)} */
-    public net.minecraft.world.item.crafting.display.SlotDisplay display() {
-        return new net.minecraft.world.item.crafting.display.SlotDisplay.Composite(fluids().stream()
-              .<net.minecraft.world.item.crafting.display.SlotDisplay>map(holder -> new io.github.joelyeen.mekanismfabric.compat.fluids.display.FluidStackSlotDisplay(
-                    new io.github.joelyeen.mekanismfabric.compat.fluids.FluidStackTemplate(holder, 1, net.minecraft.core.component.DataComponentPatch.EMPTY)))
+    public SlotDisplay display() {
+        return new SlotDisplay.Composite(fluids().stream()
+              .<SlotDisplay>map(holder -> new FluidStackSlotDisplay(new FluidStackTemplate(holder, 1, DataComponentPatch.EMPTY)))
               .toList());
     }
 

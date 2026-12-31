@@ -9,16 +9,21 @@ import net.minecraft.client.KeyMapping;
 public class RegisterKeyMappingsEvent extends Event implements IModBusEvent {
 
     private final List<KeyMapping> mappings = new ArrayList<>();
+    private final List<KeyMapping.Category> categories = new ArrayList<>();
 
     public void register(KeyMapping mapping) {
         mappings.add(mapping);
     }
 
-    /** Categories are registered when created ({@code KeyMapping.Category.register}), so there is nothing to do. */
     public void registerCategory(KeyMapping.Category category) {
+        categories.add(category);
     }
 
     public List<KeyMapping> mappings() {
         return mappings;
+    }
+
+    public List<KeyMapping.Category> categories() {
+        return categories;
     }
 }

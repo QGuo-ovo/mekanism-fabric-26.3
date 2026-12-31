@@ -32,7 +32,6 @@ public class TagsUpdatedEvent extends Event {
         return cause == UpdateCause.SERVER_DATA_LOAD || !integratedServer;
     }
 
-    /** Posted on the client when the tags arrive from the server. */
     public static class ClientPacketReceived extends TagsUpdatedEvent {
 
         public ClientPacketReceived(RegistryAccess registries, boolean integratedServer) {

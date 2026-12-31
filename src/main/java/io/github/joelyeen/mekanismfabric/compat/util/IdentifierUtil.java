@@ -7,9 +7,9 @@ public final class IdentifierUtil {
     private IdentifierUtil() {
     }
 
-    /** NeoForge's {@code Identifier#compareNamespaced}: namespace first, then path. */
+    /** Compares by namespace first, then path. */
     public static int compareNamespaced(Identifier first, Identifier second) {
-        int result = first.getNamespace().compareTo(second.getNamespace());
-        return result != 0 ? result : first.getPath().compareTo(second.getPath());
+        int namespaceCompare = first.getNamespace().compareTo(second.getNamespace());
+        return namespaceCompare != 0 ? namespaceCompare : first.getPath().compareTo(second.getPath());
     }
 }

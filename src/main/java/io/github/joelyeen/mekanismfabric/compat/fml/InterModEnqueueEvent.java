@@ -1,11 +1,13 @@
 package io.github.joelyeen.mekanismfabric.compat.fml;
 
 import io.github.joelyeen.mekanismfabric.compat.bus.Event;
+import io.github.joelyeen.mekanismfabric.compat.bus.IModBusEvent;
+import java.util.Objects;
 
-/** Posted after common setup, to send {@link InterModComms} messages. Nothing posts it yet. */
-public class InterModEnqueueEvent extends Event {
+/** Mod bus event after common setup for sending {@link InterModComms} messages; enqueued work runs immediately. */
+public class InterModEnqueueEvent extends Event implements IModBusEvent {
 
     public void enqueueWork(Runnable work) {
-        work.run();
+        Objects.requireNonNull(work, "work").run();
     }
 }

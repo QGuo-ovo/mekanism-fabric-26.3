@@ -10,7 +10,9 @@ public class RegisterTicketControllersEvent extends Event {
     private final List<TicketController> controllers = new ArrayList<>();
 
     public void register(TicketController controller) {
-        controllers.add(controller);
+        if (controller != null && !controllers.contains(controller)) {
+            controllers.add(controller);
+        }
     }
 
     public List<TicketController> controllers() {

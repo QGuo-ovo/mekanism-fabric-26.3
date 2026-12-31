@@ -7,8 +7,7 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 
 /**
- * Fired once per registry, in a defined order, by {@link CompatBootstrap#fireRegistration()}.
- * Mirrors the parts of NeoForge's {@code RegisterEvent} that Mekanism uses.
+ * Fired once per registry by {@link CompatBootstrap#fireRegistration()} for direct registry population.
  */
 public class RegisterEvent extends Event {
 
@@ -28,9 +27,6 @@ public class RegisterEvent extends Event {
         return registry;
     }
 
-    /**
-     * Registers the value if (and only if) this event is for the given registry.
-     */
     @SuppressWarnings("unchecked")
     public <V> void register(ResourceKey<? extends Registry<V>> key, Identifier name, Supplier<V> valueSupplier) {
         if (!registryKey.equals(key)) {

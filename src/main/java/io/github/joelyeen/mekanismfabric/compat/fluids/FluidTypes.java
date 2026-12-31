@@ -7,8 +7,8 @@ import net.minecraft.world.level.material.Fluid;
 import net.minecraft.world.level.material.Fluids;
 
 /**
- * Maps each fluid to its {@link FluidType}. Fluids that were never given a type get a default one whose name is derived from the
- * fluid's registry id.
+ * Maps each fluid to its {@link FluidType}. Fluids without an explicitly registered type lazily get a default type
+ * named after their registry id.
  */
 public final class FluidTypes {
 
@@ -17,7 +17,6 @@ public final class FluidTypes {
     private FluidTypes() {
     }
 
-    /** Associates the fluid with the given type. */
     public static void register(Fluid fluid, FluidType type) {
         TYPES.put(fluid, type);
     }

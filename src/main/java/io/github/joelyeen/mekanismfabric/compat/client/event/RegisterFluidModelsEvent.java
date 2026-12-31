@@ -9,6 +9,9 @@ import net.minecraft.client.renderer.block.FluidModel;
 public class RegisterFluidModelsEvent extends Event implements IModBusEvent {
 
     public record Entry(FluidModel.Unbaked model, Object[] fluids) {
+        public Entry {
+            fluids = fluids.clone();
+        }
     }
 
     private final List<Entry> entries = new ArrayList<>();

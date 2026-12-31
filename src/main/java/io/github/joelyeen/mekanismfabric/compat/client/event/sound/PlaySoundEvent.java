@@ -5,7 +5,7 @@ import net.minecraft.client.resources.sounds.SoundInstance;
 import net.minecraft.client.sounds.SoundEngine;
 import org.jspecify.annotations.Nullable;
 
-/** Fired when a sound is about to play; the result sound may be replaced or dropped. Not posted yet. */
+/** Kept for signature compatibility; native sound playback no longer posts it. */
 public class PlaySoundEvent extends Event {
 
     private final SoundEngine engine;
@@ -19,7 +19,6 @@ public class PlaySoundEvent extends Event {
         this.sound = sound;
     }
 
-    /** The sound's resource path, e.g. "block.note_block.harp" (NeoForge's getName). */
     public String getName() {
         return original.getIdentifier().getPath();
     }

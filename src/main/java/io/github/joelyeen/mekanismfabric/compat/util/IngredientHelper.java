@@ -8,7 +8,7 @@ public final class IngredientHelper {
     private IngredientHelper() {
     }
 
-    /** NeoForge's {@code Ingredient#isCustom}: whether matching depends on more than the item (a Fabric custom ingredient). */
+    /** {@return whether this ingredient wraps a Fabric custom ingredient with non-trivial matching logic} */
     public static boolean isCustom(Ingredient ingredient) {
         return ((FabricIngredient) (Object) ingredient).getCustomIngredient() != null;
     }

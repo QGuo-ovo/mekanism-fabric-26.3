@@ -5,26 +5,25 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.ItemAttributeModifiers;
 import org.jspecify.annotations.Nullable;
 
-/** Entry point for {@code ItemStackAttributeMixin}. */
+/** Entry point for {@code ItemStackAttributeMixin}; posts {@link ItemAttributeModifierEvent} with reentrancy protection. */
 public final class ItemAttributeHooks {
 
-    private static final ThreadLocal<Boolean> ACTIVE = ThreadLocal.withInitial(() -> false);
+    private static final ThreadLocal<Boolean> ACTIVE = ThreadLocal.withInitial(() -> Boolean.FALSE);
 
     private ItemAttributeHooks() {
     }
 
-    /** @return the modifiers listeners want the stack to have; the given value if nobody changed anything. */
     public static @Nullable ItemAttributeModifiers modify(ItemStack stack, @Nullable ItemAttributeModifiers current) {
-        if (ACTIVE.get() || stack.isEmpty()) {
-            //Listeners may read other components, which could in turn read these modifiers
+        if (Boolean.TRUE.equals(ACTIVE.get()) || stack.isEmpty() || !NeoForge.hasListeners(ItemAttributeModifierEvent.class)) {
             return current;
         }
-        ACTIVE.set(true);
+        ACTIVE.set(Boolean.TRUE);
         try {
-            ItemAttributeModifierEvent event = NeoForge.EVENT_BUS.post(new ItemAttributeModifierEvent(stack, current == null ? ItemAttributeModifiers.EMPTY : current));
+            ItemAttributeModifierEvent event = NeoForge.EVENT_BUS.post(
+                    new ItemAttributeModifierEvent(stack, current == null ? ItemAttributeModifiers.EMPTY : current));
             return event.isModified() ? event.getResult() : current;
         } finally {
-            ACTIVE.set(false);
+            ACTIVE.set(Boolean.FALSE);
         }
     }
 }

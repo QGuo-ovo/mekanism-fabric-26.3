@@ -1,7 +1,11 @@
 package io.github.joelyeen.mekanismfabric.compat.client.gui.modlist;
 
 import io.github.joelyeen.mekanismfabric.compat.config.ModContainer;
+import java.util.Optional;
+import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import org.jspecify.annotations.Nullable;
 
 public class DefaultModDisplayInfo implements ModDisplayInfo {
 
@@ -13,11 +17,16 @@ public class DefaultModDisplayInfo implements ModDisplayInfo {
 
     @Override
     public Component displayName() {
-        return Component.literal(container.getModId());
+        return FabricLoader.getInstance().getModContainer(container.getModId())
+              .map(mod -> Component.literal(mod.getMetadata().getName()))
+              .orElseGet(() -> Component.literal(container.getModId()));
     }
 
     @Override
+    @Nullable
     public ImageResource icon() {
-        return null;
+        Optional<String> path = FabricLoader.getInstance().getModContainer(container.getModId())
+              .flatMap(mod -> mod.getMetadata().getIconPath(64));
+        return path.map(p -> ImageResource.packAsset(Identifier.fromNamespaceAndPath(container.getModId(), p))).orElse(null);
     }
 }

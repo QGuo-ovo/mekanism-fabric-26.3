@@ -1,5 +1,7 @@
 package io.github.joelyeen.mekanismfabric.compat.bus;
 
-/** Marks events that NeoForge fires on the mod bus. Here there is one bus, so this is only a marker. */
+/**
+ * Marker for mod lifecycle / registration bus events (posted on {@code CompatBootstrap.MOD_BUS}).
+ */
 public interface IModBusEvent {
 }

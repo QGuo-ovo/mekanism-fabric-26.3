@@ -1,54 +1,54 @@
 package io.github.joelyeen.mekanismfabric.compat.util;
 
-import io.github.joelyeen.mekanismfabric.compat.Diag;
-import java.lang.reflect.Field;
-import java.lang.reflect.Method;
+import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.MethodType;
 import net.minecraft.world.level.biome.Biome;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
+/** Reads biome downfall, which is stored in a private climate settings record in 26.3. */
 public final class BiomeHelper {
 
+    private static final Logger LOGGER = LoggerFactory.getLogger("Mekanism/BiomeHelper");
     @Nullable
-    private static final Field CLIMATE_SETTINGS;
+    private static final MethodHandle CLIMATE_SETTINGS_GETTER;
     @Nullable
-    private static final Method DOWNFALL;
+    private static final MethodHandle DOWNFALL_GETTER;
 
     static {
-        Field field = null;
-        Method method = null;
+        MethodHandle settingsGetter = null;
+        MethodHandle downfallGetter = null;
         try {
-            //Biome#climateSettings is private and Biome$ClimateSettings is a package private record in 26.x, so read it reflectively
-            // (the runtime uses the unobfuscated names)
-            field = Biome.class.getDeclaredField("climateSettings");
-            field.setAccessible(true);
-            method = field.getType().getDeclaredMethod("downfall");
-            method.setAccessible(true);
+            MethodHandles.Lookup lookup = MethodHandles.privateLookupIn(Biome.class, MethodHandles.lookup());
+            Class<?> settingsClass = Class.forName("net.minecraft.world.level.biome.Biome$ClimateSettings");
+            settingsGetter = lookup.findGetter(Biome.class, "climateSettings", settingsClass)
+                  .asType(MethodType.methodType(Object.class, Biome.class));
+            MethodHandle rawDownfall = MethodHandles.privateLookupIn(settingsClass, MethodHandles.lookup())
+                  .findVirtual(settingsClass, "downfall", MethodType.methodType(float.class));
+            downfallGetter = rawDownfall.asType(MethodType.methodType(float.class, Object.class));
         } catch (ReflectiveOperationException | RuntimeException e) {
-            field = null;
-            method = null;
-            Diag.event("biome-downfall", "Unable to access Biome#climateSettings.downfall, falling back to an approximation: {}", e.toString());
+            LOGGER.debug("Climate settings lookup unavailable, using precipitation fallback: {}", e.toString());
+            settingsGetter = null;
+            downfallGetter = null;
         }
-        CLIMATE_SETTINGS = field;
-        DOWNFALL = method;
+        CLIMATE_SETTINGS_GETTER = settingsGetter;
+        DOWNFALL_GETTER = downfallGetter;
     }
 
     private BiomeHelper() {
     }
 
-    /**
-     * Stand-in for {@code Biome#getModifiedClimateSettings().downfall()}. Vanilla does not expose the downfall value of a biome any more
-     * (private field in a package private record), so it is read reflectively. If that fails this only distinguishes biomes that can have
-     * precipitation from those that cannot.
-     */
     public static float downfall(Biome biome) {
-        if (CLIMATE_SETTINGS != null && DOWNFALL != null) {
+        if (CLIMATE_SETTINGS_GETTER != null && DOWNFALL_GETTER != null) {
             try {
-                Object settings = CLIMATE_SETTINGS.get(biome);
+                Object settings = CLIMATE_SETTINGS_GETTER.invokeExact(biome);
                 if (settings != null) {
-                    return ((Number) DOWNFALL.invoke(settings)).floatValue();
+                    return (float) DOWNFALL_GETTER.invokeExact(settings);
                 }
-            } catch (ReflectiveOperationException | RuntimeException e) {
-                Diag.event("biome-downfall", "Reflective downfall lookup failed: {}", e.toString());
+            } catch (Throwable t) {
+                LOGGER.debug("Unable to read biome downfall: {}", t.toString());
             }
         }
         return biome.hasPrecipitation() ? 0.5F : 0.0F;

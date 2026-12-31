@@ -6,7 +6,7 @@ import net.minecraft.core.Registry;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.resources.ResourceKey;
 
-/** Posted after data maps have been (re)loaded. */
+/** Posted after data maps have been (re)loaded on the server or applied from sync on the client main thread. */
 public class DataMapsUpdatedEvent extends Event {
 
     public enum UpdateCause {

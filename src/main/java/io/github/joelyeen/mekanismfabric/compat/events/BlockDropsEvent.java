@@ -12,7 +12,7 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import org.jspecify.annotations.Nullable;
 
-/** Fired by Mekanism's own drop calculation. Vanilla break paths do not post it yet. */
+/** Fired around Mekanism's block drop calculation. Cancelling suppresses the calculated drops. */
 public class BlockDropsEvent extends Event implements ICancellableEvent {
 
     private final ServerLevel level;
@@ -26,8 +26,8 @@ public class BlockDropsEvent extends Event implements ICancellableEvent {
     private final ItemStack tool;
     private int droppedExperience;
 
-    public BlockDropsEvent(ServerLevel level, BlockPos pos, BlockState state, @Nullable BlockEntity blockEntity, List<ItemEntity> drops, @Nullable Entity breaker,
-          ItemStack tool) {
+    public BlockDropsEvent(ServerLevel level, BlockPos pos, BlockState state, @Nullable BlockEntity blockEntity,
+          List<ItemEntity> drops, @Nullable Entity breaker, ItemStack tool) {
         this.level = level;
         this.pos = pos;
         this.state = state;

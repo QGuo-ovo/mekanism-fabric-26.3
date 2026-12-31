@@ -9,12 +9,15 @@ import com.mojang.logging.LogUtils;
 import com.mojang.serialization.DataResult;
 import com.mojang.serialization.JsonOps;
 import io.github.joelyeen.mekanismfabric.compat.NeoForge;
+import io.github.joelyeen.mekanismfabric.compat.network.PayloadRegistrar;
 import java.io.BufferedReader;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.atomic.AtomicBoolean;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
@@ -36,41 +39,42 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 
 /**
- * Loads {@code data/<ns>/data_maps/<registry>/<name>.json} files into {@link DataMapStore} (NeoForge's data map loader, which Fabric lacks),
- * posts {@link DataMapsUpdatedEvent}, and syncs the values of types with a network codec to clients.
+ * Loads {@code data/<ns>/data_maps/<registry...>/<name>.json} into {@link DataMapStore}, posts {@link DataMapsUpdatedEvent}
+ * and syncs network-capable data map values to clients over a native Fabric payload.
  * <p>
- * File format: {@code {"replace": bool, "values": {"<id or #tag>": <value or {"value": <value>, "replace": bool, "required": bool}>}, "neoforge:remove": ["<id or #tag>"]}}.
- * The data map type is identified by {@code <namespace of the file>:<file name>}. Without this, every data map lookup (module containers, chemical
- * attributes, MekaSuit damage absorption) returns nothing.
+ * Data map type id is {@code <file namespace>:<file name>}. Supports pack-level {@code replace}, entry wrappers
+ * ({@code value}, {@code replace}, {@code required}, and advanced {@code remove} value removers), root
+ * {@code neoforge:remove} key lists, tag keys ({@code #tag}) and value merging via {@link DataMapValueMerger}.
+ * <p>
+ * Server loading and sending run on the server thread; client {@link #handleClient} is invoked by {@code ClientPayloads}
+ * on the client main thread, so listeners of {@link DataMapsUpdatedEvent} never run on Netty threads.
  */
 public final class DataMapLoader {
 
     private static final Logger LOGGER = LogUtils.getLogger();
-    private static boolean initialized;
-    /**
-     * Cached UTF-8 JSON encoding of all network-synced data map values. Invalidated whenever the data maps are (re)loaded
-     * or an update event was posted, so the N players joining after a load only share one encoding. Server thread only.
-     */
+    private static final AtomicBoolean INITIALIZED = new AtomicBoolean();
+    /** Cached UTF-8 JSON of all network-synced data map values; server thread only. */
     private static volatile @Nullable byte[] encodedCache;
 
     private DataMapLoader() {
     }
 
-    /** Call once from the common entrypoint (types are read when the data is loaded, so registration order does not matter). */
+    /** Registers the sync payload and lifecycle hooks. Idempotent. */
     public static void init() {
-        if (initialized) {
+        if (!INITIALIZED.compareAndSet(false, true)) {
             return;
         }
-        initialized = true;
-        PayloadTypeRegistry.clientboundPlay().register(DataMapSyncPayload.TYPE, DataMapSyncPayload.CODEC);
-        //Tags are already bound when the server starts, and the world (block entities with module containers) loads after this
+        PayloadRegistrar.registerType(PayloadTypeRegistry.clientboundPlay(), DataMapSyncPayload.TYPE, DataMapSyncPayload.CODEC);
+        // Tags are bound at SERVER_STARTING and block entities load afterwards, so data maps exist before tile entity construction.
         ServerLifecycleEvents.SERVER_STARTING.register(server -> load(server, server.getResourceManager(), false));
         ServerLifecycleEvents.END_DATA_PACK_RELOAD.register((server, resourceManager, success) -> {
             if (success) {
-                load(server, resourceManager, true);
+                server.execute(() -> load(server, resourceManager, true));
             }
         });
-        ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> send(handler.getPlayer(), server));
+        ServerLifecycleEvents.SERVER_STOPPED.register(server -> encodedCache = null);
+        ServerPlayConnectionEvents.JOIN.register((handler, sender, server) ->
+              server.execute(() -> send(handler.getPlayer(), server)));
     }
 
     private static void load(MinecraftServer server, ResourceManager resourceManager, boolean sync) {
@@ -85,7 +89,7 @@ public final class DataMapLoader {
         } catch (RuntimeException e) {
             LOGGER.error("Failed to process updated data maps", e);
         }
-        //Listeners of the update event may have modified the store, so drop any encoding made before/in between
+        // Event listeners may have modified the store, so recompute the encoded snapshot lazily.
         encodedCache = null;
         if (sync) {
             for (ServerPlayer player : server.getPlayerList().getPlayers()) {
@@ -94,19 +98,18 @@ public final class DataMapLoader {
         }
     }
 
-    //----------------------------------------------------------------------------------------------------------------------------------- loading
-
     private static void loadAll(RegistryAccess access, ResourceManager resourceManager) {
         encodedCache = null;
         DataMapStore.clear();
         RegistryOps<JsonElement> ops = access.createSerializationContext(JsonOps.INSTANCE);
         FileToIdConverter converter = FileToIdConverter.json("data_maps");
+        Map<Identifier, DataMapType<?, ?>> registered = DataMapStore.types();
         for (Map.Entry<Identifier, List<Resource>> entry : converter.listMatchingResourceStacks(resourceManager).entrySet()) {
             Identifier fileId = converter.fileToId(entry.getKey());
             String path = fileId.getPath();
             String name = path.substring(path.lastIndexOf('/') + 1);
             Identifier typeId = Identifier.fromNamespaceAndPath(fileId.getNamespace(), name);
-            DataMapType<?, ?> type = DataMapStore.types().get(typeId);
+            DataMapType<?, ?> type = registered.get(typeId);
             if (type == null) {
                 LOGGER.debug("Skipping data map file {} of unregistered data map type {}", entry.getKey(), typeId);
                 continue;
@@ -122,7 +125,7 @@ public final class DataMapLoader {
 
     @SuppressWarnings("unchecked")
     private static <R> @Nullable Registry<R> findRegistry(RegistryAccess access, ResourceKey<? extends Registry<R>> key) {
-        java.util.Optional<Registry<R>> found = access.lookup(key);
+        Optional<Registry<R>> found = access.lookup(key);
         if (found.isPresent()) {
             return found.get();
         }
@@ -180,8 +183,8 @@ public final class DataMapLoader {
         LOGGER.debug("Loaded {} entries for data map {}", result.size(), type.id());
     }
 
-    private static <R, T> void addEntry(DataMapType<R, T> type, Registry<R> registry, RegistryOps<JsonElement> ops, Map<ResourceKey<R>, Value<R, T>> values, Identifier fileName,
-          String keyString, JsonElement json) {
+    private static <R, T> void addEntry(DataMapType<R, T> type, Registry<R> registry, RegistryOps<JsonElement> ops,
+          Map<ResourceKey<R>, Value<R, T>> values, Identifier fileName, String keyString, JsonElement json) {
         Either<TagKey<R>, ResourceKey<R>> source = parseSource(type, keyString);
         if (source == null) {
             LOGGER.warn("Invalid key '{}' in data map file {}", keyString, fileName);
@@ -189,14 +192,22 @@ public final class DataMapLoader {
         }
         boolean replace = false;
         boolean required = true;
-        T value;
         DataResult<T> direct = type.codec().parse(ops, json);
+        T value;
         if (direct.result().isPresent()) {
             value = direct.result().get();
-        } else if (json.isJsonObject() && json.getAsJsonObject().has("value")) {
+        } else if (json.isJsonObject() && (json.getAsJsonObject().has("value") || json.getAsJsonObject().has("remove"))) {
             JsonObject wrapper = json.getAsJsonObject();
-            replace = wrapper.has("replace") && wrapper.get("replace").getAsBoolean();
-            required = !wrapper.has("required") || wrapper.get("required").getAsBoolean();
+            if (wrapper.has("replace")) {
+                replace = wrapper.get("replace").getAsBoolean();
+            }
+            if (wrapper.has("required")) {
+                required = wrapper.get("required").getAsBoolean();
+            }
+            if (wrapper.has("remove")) {
+                applyRemover(type, registry, ops, values, source, keyString, fileName, wrapper.get("remove"));
+                return;
+            }
             DataResult<T> wrapped = type.codec().parse(ops, wrapper.get("value"));
             if (wrapped.result().isEmpty()) {
                 LOGGER.warn("Failed to parse value of '{}' in data map file {}: {}", keyString, fileName, wrapped.error().map(DataResult.Error::message).orElse("?"));
@@ -215,9 +226,50 @@ public final class DataMapLoader {
             Value<R, T> existing = values.get(key);
             T newValue = value;
             if (existing != null && !replace && type instanceof AdvancedDataMapType<R, T, ?> advanced) {
-                newValue = advanced.merger().merge(registry, existing.source(), existing.value(), source, value);
+                newValue = mergeTyped(advanced, registry, existing.source(), existing.value(), source, value);
             }
             values.put(key, new Value<>(source, newValue));
+        }
+    }
+
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private static <R, T> T mergeTyped(AdvancedDataMapType<R, T, ?> type, Registry<R> registry,
+          Either<TagKey<R>, ResourceKey<R>> firstSource, T firstValue, Either<TagKey<R>, ResourceKey<R>> secondSource, T secondValue) {
+        DataMapValueMerger merger = type.merger();
+        return (T) merger.merge(registry, firstSource, firstValue, secondSource, secondValue);
+    }
+
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private static <R, T> void applyRemover(DataMapType<R, T> type, Registry<R> registry, RegistryOps<JsonElement> ops,
+          Map<ResourceKey<R>, Value<R, T>> values, Either<TagKey<R>, ResourceKey<R>> source, String keyString, Identifier fileName, JsonElement removeJson) {
+        if (!(type instanceof AdvancedDataMapType advanced)) {
+            LOGGER.warn("Data map {} is not advanced; cannot apply partial remover on '{}'", type.id(), keyString);
+            return;
+        }
+        DataResult<?> parsedResult = advanced.removerCodec().parse(ops, removeJson);
+        if (parsedResult.result().isEmpty()) {
+            LOGGER.warn("Failed to parse remover of '{}' in data map file {}: {}", keyString, fileName,
+                  parsedResult.error().map(DataResult.Error::message).orElse("?"));
+            return;
+        }
+        DataMapValueRemover remover = (DataMapValueRemover) parsedResult.result().get();
+        List<ResourceKey<R>> keys = expand(registry, source);
+        for (ResourceKey<R> key : keys) {
+            Value<R, T> existing = values.get(key);
+            if (existing == null) {
+                continue;
+            }
+            Optional<R> obj = registry.getOptional(key);
+            if (obj.isEmpty()) {
+                continue;
+            }
+            R object = obj.get();
+            Optional<T> remaining = remover.remove(existing.value(), registry, source, object);
+            if (remaining.isPresent()) {
+                values.put(key, new Value<>(existing.source(), remaining.get()));
+            } else {
+                values.remove(key);
+            }
         }
     }
 
@@ -249,10 +301,7 @@ public final class DataMapLoader {
         return keys;
     }
 
-    //----------------------------------------------------------------------------------------------------------------------------------- sync
-
     private static void send(ServerPlayer player, MinecraftServer server) {
-        //The client of an integrated server shares DataMapStore with it and ignores this (see handleClient)
         if (!ServerPlayNetworking.canSend(player, DataMapSyncPayload.TYPE)) {
             return;
         }
@@ -262,7 +311,6 @@ public final class DataMapLoader {
                 data = encode(server.registryAccess()).getBytes(StandardCharsets.UTF_8);
                 encodedCache = data;
             }
-            //The cached array is shared between players but only ever read by the payload encoder
             ServerPlayNetworking.send(player, new DataMapSyncPayload(data));
         } catch (RuntimeException e) {
             LOGGER.error("Failed to sync data maps to {}", player.getName().getString(), e);
@@ -290,29 +338,37 @@ public final class DataMapLoader {
                 object.add("v", encoded.result().get());
                 array.add(object);
             } else {
-                LOGGER.warn("Failed to encode data map value for {} in {}: {}", entry.getKey().identifier(), type.id(), encoded.error().map(DataResult.Error::message).orElse("?"));
+                LOGGER.warn("Failed to encode data map value for {} in {}: {}", entry.getKey().identifier(), type.id(),
+                      encoded.error().map(DataResult.Error::message).orElse("?"));
             }
         }
         return array;
     }
 
     /**
-     * Client side, from the payload receiver. {@code registries} are the registries of the connection and {@code integratedServer} is true when
-     * the server runs in this JVM (then the store is already filled and shared).
+     * Client side, called on the client main thread by {@code ClientPayloads}. When {@code integratedServer} is true the
+     * client shares {@link DataMapStore} with the in-process server and nothing is overwritten.
      */
     public static void handleClient(DataMapSyncPayload payload, RegistryAccess registries, boolean integratedServer) {
-        if (integratedServer) {
+        if (integratedServer || payload.json() == null) {
             return;
         }
         try {
             JsonObject root = JsonParser.parseString(new String(payload.json(), StandardCharsets.UTF_8)).getAsJsonObject();
             RegistryOps<JsonElement> ops = registries.createSerializationContext(JsonOps.INSTANCE);
-            DataMapStore.clear();
-            for (DataMapType<?, ?> type : DataMapStore.types().values()) {
+            Map<Identifier, DataMapType<?, ?>> types = DataMapStore.types();
+            Map<DataMapType<?, ?>, Map<ResourceKey<?>, Object>> decodedAll = new LinkedHashMap<>();
+            for (DataMapType<?, ?> type : types.values()) {
                 JsonElement array = root.get(type.id().toString());
                 if (array != null && array.isJsonArray() && type.networkCodec() != null) {
-                    decodeType(castType(type), array.getAsJsonArray(), ops);
+                    decodedAll.put(type, decodeType(castType(type), array.getAsJsonArray(), ops));
                 }
+            }
+            // Replace the whole client snapshot only after full decode succeeded: avoids partial wipe on malformed packets
+            // and drops any leftover values from a previously joined server or singleplayer session.
+            DataMapStore.clear();
+            for (Map.Entry<DataMapType<?, ?>, Map<ResourceKey<?>, Object>> entry : decodedAll.entrySet()) {
+                DataMapStore.setValues(entry.getKey(), entry.getValue());
             }
         } catch (RuntimeException e) {
             LOGGER.error("Failed to read synced data maps", e);
@@ -324,7 +380,7 @@ public final class DataMapLoader {
         }
     }
 
-    private static <R, T> void decodeType(DataMapType<R, T> type, JsonArray array, RegistryOps<JsonElement> ops) {
+    private static <R, T> Map<ResourceKey<?>, Object> decodeType(DataMapType<R, T> type, JsonArray array, RegistryOps<JsonElement> ops) {
         Map<ResourceKey<?>, Object> values = new LinkedHashMap<>();
         for (JsonElement element : array) {
             JsonObject object = element.getAsJsonObject();
@@ -333,9 +389,10 @@ public final class DataMapLoader {
             if (decoded.result().isPresent()) {
                 values.put(key, decoded.result().get());
             } else {
-                LOGGER.warn("Failed to decode synced data map value for {} in {}: {}", key.identifier(), type.id(), decoded.error().map(DataResult.Error::message).orElse("?"));
+                LOGGER.warn("Failed to decode synced data map value for {} in {}: {}", key.identifier(), type.id(),
+                      decoded.error().map(DataResult.Error::message).orElse("?"));
             }
         }
-        DataMapStore.setValues(type, values);
+        return values;
     }
 }

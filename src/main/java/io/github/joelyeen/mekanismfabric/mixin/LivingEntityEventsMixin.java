@@ -8,7 +8,6 @@ import io.github.joelyeen.mekanismfabric.compat.events.LivingFallEvent;
 import io.github.joelyeen.mekanismfabric.compat.events.LivingIncomingDamageEvent;
 import java.util.ArrayDeque;
 import java.util.Deque;
-import io.github.joelyeen.mekanismfabric.compat.events.EntityEventHooks;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.LivingEntity;
@@ -136,8 +135,6 @@ public abstract class LivingEntityEventsMixin {
         NeoForge.EVENT_BUS.post(new LivingEvent.LivingJumpEvent((LivingEntity) (Object) this));
     }
 
-    @Inject(method = "isInvulnerableTo", at = @At("RETURN"), cancellable = true)
-    private void mekanism$invulnerable(ServerLevel level, DamageSource source, CallbackInfoReturnable<Boolean> cir) {
-        cir.setReturnValue(EntityEventHooks.checkInvulnerable((LivingEntity) (Object) this, level, source, cir.getReturnValueZ()));
-    }
+    // EntityInvulnerabilityCheckEvent is posted once by EntityInvulnerabilityMixin on Entity.isInvulnerableToBase RETURN
+    // (called for players and mobs by isInvulnerableTo); duplicating it here would post it twice per check.
 }

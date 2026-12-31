@@ -27,6 +27,8 @@
 		"ChunkAccessExtensionsMixin",
 		"LevelExtensionsMixin",
 		"BlockEntityExtensionsMixin",
+		"BlockEntityLifecycleMixin",
+		"EntitySectionUnloadExtensionsMixin",
 		"EntityExtensionsMixin",
 		"BlockExtensionsMixin",
 		"BlockBehaviourBlockStateBaseExtensionsMixin",
@@ -78,13 +80,14 @@
 		"InventoryEntityStateMixin",
 		"ModelPartVisibilityMixin",
 		"LivingEntityRendererModelMixin",
-		"SoundEngineEventsMixin",
 		"AtlasManagerRegisterMixin",
 		"ClientLevelEventsMixin",
 		"ClientLevelEntityJoinMixin",
-		"ClientRecipesReceivedMixin",
 		"FogRendererEventsMixin",
-		"RecipeViewerScreenMixin"
+		"RecipeViewerScreenMixin",
+		"SoundEngineInvoker",
+		"SoundManagerMainThreadMixin",
+		"SoundEngineSubtitleGuardMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1

@@ -1,13 +1,17 @@
 package io.github.joelyeen.mekanismfabric.compat.capabilities;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import net.fabricmc.fabric.api.lookup.v1.block.BlockApiLookup;
+import net.fabricmc.fabric.api.lookup.v1.entity.EntityApiLookup;
+import net.fabricmc.fabric.api.lookup.v1.item.ItemApiLookup;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.item.Item;
@@ -20,27 +24,27 @@ import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
 
 /**
- * Holds every registered capability provider and answers queries. Providers are asked in registration order and the
- * first non-null answer wins. For blocks, providers registered for the block are asked before providers registered for
- * the block entity type.
- * <p>
- * Registration only happens through {@link RegisterCapabilitiesEvent}, which is fired once by
- * {@code CompatBootstrap.fireRegistration()}.
+ * Registry of capability providers bridged to Fabric's native {@link BlockApiLookup}, {@link ItemApiLookup} and
+ * {@link EntityApiLookup}. Providers are consulted in registration order (block providers before block entity
+ * providers) and the first non-null result wins. Providers registered through the event are exposed on the Fabric
+ * lookups as ordered fallback providers so multiple providers per target are supported without losing later ones
+ * to Fabric's one-provider-per-key map.
  */
 public final class CapabilityRegistry {
 
-    private static volatile Map<BlockCapability<?, ?>, Map<Block, List<IBlockCapabilityProvider<?, ?>>>> BLOCK_PROVIDERS = new IdentityHashMap<>();
-    private static volatile Map<BlockCapability<?, ?>, Map<BlockEntityType<?>, List<ICapabilityProvider<?, ?, ?>>>> BLOCK_ENTITY_PROVIDERS = new IdentityHashMap<>();
-    private static volatile Map<ItemCapability<?, ?>, Map<Item, List<ICapabilityProvider<ItemStack, ?, ?>>>> ITEM_PROVIDERS = new IdentityHashMap<>();
-    private static volatile Map<EntityCapability<?, ?>, Map<EntityType<?>, List<ICapabilityProvider<Entity, ?, ?>>>> ENTITY_PROVIDERS = new IdentityHashMap<>();
-    private static volatile Set<BlockCapability<?, ?>> PROXYABLE = new HashSet<>();
-    /** Set once {@link #freeze()} turned every provider map into an immutable snapshot; queries then run lock free. */
+    private static final Map<BlockCapability<?, ?>, Map<Block, List<IBlockCapabilityProvider<?, ?>>>> BLOCK_PROVIDERS = new IdentityHashMap<>();
+    private static final Map<BlockCapability<?, ?>, Map<BlockEntityType<?>, List<ICapabilityProvider<?, ?, ?>>>> BLOCK_ENTITY_PROVIDERS = new IdentityHashMap<>();
+    private static final Map<ItemCapability<?, ?>, Map<Item, List<ICapabilityProvider<ItemStack, ?, ?>>>> ITEM_PROVIDERS = new IdentityHashMap<>();
+    private static final Map<EntityCapability<?, ?>, Map<EntityType<?>, List<ICapabilityProvider<Entity, ?, ?>>>> ENTITY_PROVIDERS = new IdentityHashMap<>();
+    private static final Set<BlockCapability<?, ?>> PROXYABLE = Collections.newSetFromMap(new IdentityHashMap<>());
+
+    private static volatile Snapshot snapshot;
     private static volatile boolean frozen;
 
     private CapabilityRegistry() {
     }
 
-    // ---- registration (package-private, used by RegisterCapabilitiesEvent) ----
+    // ---- registration ----
 
     private static void checkNotFrozen() {
         if (frozen) {
@@ -73,178 +77,194 @@ public final class CapabilityRegistry {
         PROXYABLE.add(capability);
     }
 
-    /**
-     * Freezes the registry after {@link RegisterCapabilitiesEvent} has been dispatched. Every provider map is replaced by an
-     * immutable snapshot so that the hot query paths no longer need a lock or defensive copies. Registering after this point throws.
-     */
     public static synchronized void freeze() {
         if (frozen) {
             return;
         }
-        BLOCK_PROVIDERS = freezeMap(BLOCK_PROVIDERS);
-        BLOCK_ENTITY_PROVIDERS = freezeMap(BLOCK_ENTITY_PROVIDERS);
-        ITEM_PROVIDERS = freezeMap(ITEM_PROVIDERS);
-        ENTITY_PROVIDERS = freezeMap(ENTITY_PROVIDERS);
-        PROXYABLE = Set.copyOf(PROXYABLE);
+        snapshot = new Snapshot(BLOCK_PROVIDERS, BLOCK_ENTITY_PROVIDERS, ITEM_PROVIDERS, ENTITY_PROVIDERS, PROXYABLE);
+        //Expose every interned capability on its native Fabric lookup BEFORE marking the registry frozen,
+        //so no thread can observe frozen lookups without their fallback providers installed.
+        for (BlockCapability<?, ?> capability : BlockCapability.interned()) {
+            registerBlockLookup(capability);
+        }
+        for (ItemCapability<?, ?> itemCapability : ItemCapability.interned()) {
+            registerItemLookup(itemCapability);
+        }
+        for (EntityCapability<?, ?> entityCapability : EntityCapability.interned()) {
+            registerEntityLookup(entityCapability);
+        }
         frozen = true;
     }
 
-    private static <C, K, P> Map<C, Map<K, List<P>>> freezeMap(Map<C, Map<K, List<P>>> source) {
-        Map<C, Map<K, List<P>>> outer = new IdentityHashMap<>(source.size());
-        for (Map.Entry<C, Map<K, List<P>>> entry : source.entrySet()) {
-            Map<K, List<P>> inner = new HashMap<>(entry.getValue().size());
-            for (Map.Entry<K, List<P>> innerEntry : entry.getValue().entrySet()) {
-                inner.put(innerEntry.getKey(), List.copyOf(innerEntry.getValue()));
-            }
-            outer.put(entry.getKey(), java.util.Collections.unmodifiableMap(inner));
-        }
-        return java.util.Collections.unmodifiableMap(outer);
+    private static <T, C> void registerBlockLookup(BlockCapability<T, C> capability) {
+        BlockApiLookup<T, C> lookup = capability.lookup();
+        lookup.registerFallback((level, pos, state, blockEntity, context) -> queryBlockInternal(snapshot, level, capability, pos, state, blockEntity, context));
+    }
+
+    private static <T, C> void registerItemLookup(ItemCapability<T, C> capability) {
+        ItemApiLookup<T, C> lookup = capability.lookup();
+        lookup.registerFallback((stack, context) -> queryItemInternal(snapshot, stack, capability, context));
+    }
+
+    private static <T, C> void registerEntityLookup(EntityCapability<T, C> capability) {
+        EntityApiLookup<T, C> lookup = capability.lookup();
+        lookup.registerFallback((entity, context) -> queryEntityInternal(snapshot, entity, capability, context));
     }
 
     public static boolean isProxyable(BlockCapability<?, ?> capability) {
-        return PROXYABLE.contains(capability);
+        Snapshot current = snapshot;
+        if (current != null) {
+            return current.proxyable.contains(capability);
+        }
+        synchronized (CapabilityRegistry.class) {
+            return PROXYABLE.contains(capability);
+        }
     }
 
     // ---- queries ----
 
-    /**
-     * Queries a block capability. {@code state} and {@code blockEntity} may be {@code null}, in which case they are looked up.
-     *
-     * @return the capability, or {@code null} if no provider supplies one
-     */
     public static <T, C> T queryBlock(Level level, BlockCapability<T, C> capability, BlockPos pos, BlockState state, BlockEntity blockEntity, C context) {
+        if (level == null || pos == null) {
+            return null;
+        }
+        if (frozen) {
+            //Native Fabric BlockApiLookup resolves missing state/block entity and runs our ordered fallback provider.
+            return capability.lookup().find(level, pos, state, blockEntity, context);
+        }
+        Snapshot current = snapshot;
         if (state == null) {
             state = level.getBlockState(pos);
         }
         if (blockEntity == null && state.hasBlockEntity()) {
             blockEntity = level.getBlockEntity(pos);
         }
-        T result = queryBlockResolved(level, capability, pos, state, blockEntity, context);
-        if (blockEntity != null && io.github.joelyeen.mekanismfabric.compat.Diag.isEnabled() && CHEMICAL_PATH.equals(capability.name().getPath())) {
-            diagChemicalQuery(capability, pos, blockEntity, context, result);
+        return queryBlockInternal(current, level, capability, pos, state, blockEntity, context);
+    }
+
+    private static <T, C> T queryBlockInternal(Snapshot data, Level level, BlockCapability<T, C> capability, BlockPos pos, BlockState state,
+          BlockEntity blockEntity, C context) {
+        Map<Block, List<IBlockCapabilityProvider<?, ?>>> blockMap;
+        Map<BlockEntityType<?>, List<ICapabilityProvider<?, ?, ?>>> beMap;
+        if (data != null) {
+            blockMap = data.blockProviders.get(capability);
+            beMap = data.blockEntityProviders.get(capability);
+        } else {
+            synchronized (CapabilityRegistry.class) {
+                blockMap = BLOCK_PROVIDERS.get(capability);
+                beMap = BLOCK_ENTITY_PROVIDERS.get(capability);
+                T preFreeze = queryBlockFromMaps(capability, blockMap, beMap, level, pos, state, blockEntity, context);
+                return preFreeze;
+            }
         }
-        return result;
+        return queryBlockFromMaps(capability, blockMap, beMap, level, pos, state, blockEntity, context);
+    }
+
+    private static <T, C> T queryBlockFromMaps(BlockCapability<T, C> capability, Map<Block, List<IBlockCapabilityProvider<?, ?>>> blockMap,
+          Map<BlockEntityType<?>, List<ICapabilityProvider<?, ?, ?>>> beMap, Level level, BlockPos pos, BlockState state, BlockEntity blockEntity, C context) {
+        List<IBlockCapabilityProvider<?, ?>> blockProviders = blockMap == null ? List.of() : blockMap.getOrDefault(state.getBlock(), List.of());
+        List<ICapabilityProvider<?, ?, ?>> beProviders = blockEntity == null || beMap == null
+              ? List.of() : beMap.getOrDefault(blockEntity.getType(), List.of());
+
+        T result = runBlockProviders(blockProviders, level, pos, state, blockEntity, context);
+        if (result != null) {
+            return result;
+        }
+        result = runBlockEntityProviders(beProviders, blockEntity, context);
+        if (result != null) {
+            return result;
+        }
+        boolean hasProviders = !blockProviders.isEmpty() || !beProviders.isEmpty();
+        return hasProviders ? null : VanillaCapabilities.queryBlock(level, capability, pos, state, blockEntity, context);
     }
 
     @SuppressWarnings("unchecked")
-    private static <T, C> T queryBlockResolved(Level level, BlockCapability<T, C> capability, BlockPos pos, BlockState state, BlockEntity blockEntity, C context) {
-        Map<Block, List<IBlockCapabilityProvider<?, ?>>> byBlock = BLOCK_PROVIDERS.get(capability);
-        List<IBlockCapabilityProvider<?, ?>> blockProviders = byBlock == null ? List.of() : byBlock.getOrDefault(state.getBlock(), List.of());
-        List<ICapabilityProvider<?, ?, ?>> entityProviders = List.of();
-        if (blockEntity != null) {
-            Map<BlockEntityType<?>, List<ICapabilityProvider<?, ?, ?>>> byType = BLOCK_ENTITY_PROVIDERS.get(capability);
-            if (byType != null) {
-                entityProviders = byType.getOrDefault(blockEntity.getType(), List.of());
-            }
-        }
-        boolean hasProviders = !blockProviders.isEmpty() || !entityProviders.isEmpty();
-        for (IBlockCapabilityProvider<?, ?> provider : blockProviders) {
+    private static <T, C> T runBlockProviders(List<IBlockCapabilityProvider<?, ?>> providers, Level level, BlockPos pos, BlockState state,
+          BlockEntity blockEntity, C context) {
+        for (IBlockCapabilityProvider<?, ?> provider : providers) {
             T result = ((IBlockCapabilityProvider<T, C>) provider).getCapability(level, pos, state, blockEntity, context);
             if (result != null) {
                 return result;
             }
         }
-        for (ICapabilityProvider<?, ?, ?> provider : entityProviders) {
+        return null;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <T, C> T runBlockEntityProviders(List<ICapabilityProvider<?, ?, ?>> providers, BlockEntity blockEntity, C context) {
+        for (ICapabilityProvider<?, ?, ?> provider : providers) {
             T result = ((ICapabilityProvider<BlockEntity, C, T>) provider).getCapability(blockEntity, context);
             if (result != null) {
                 return result;
             }
         }
-        //Fallback for vanilla blocks (chests, composters, any Container block entity), NeoForge registers these itself.
-        //Anything with explicitly registered providers keeps full control over its answer, including null
-        return hasProviders ? null : VanillaCapabilities.queryBlock(level, capability, pos, state, blockEntity, context);
+        return null;
     }
 
-    // ---- diagnostics ([mekanism-diag] in the logs) ----
-
-    private static final String CHEMICAL_PATH = "chemical_handler";
-    private static final Map<BlockEntityType<?>, String[]> DIAG_KEYS = new java.util.concurrent.ConcurrentHashMap<>();
-
-    private static String diagKey(String prefix, BlockEntityType<?> type, Object context) {
-        String[] keys = DIAG_KEYS.computeIfAbsent(type, t -> new String[14]);
-        int index = (context instanceof net.minecraft.core.Direction direction ? direction.ordinal() : 6) + (prefix.equals("cap-chem-ok") ? 0 : 7);
-        String key = keys[index];
-        if (key == null) {
-            key = prefix + ":" + net.minecraft.core.registries.BuiltInRegistries.BLOCK_ENTITY_TYPE.getKey(type) + ":" + context;
-            keys[index] = key;
+    public static <T, C> T queryEntity(Entity entity, EntityCapability<T, C> capability, C context) {
+        if (entity == null) {
+            return null;
         }
-        return key;
+        if (frozen) {
+            return capability.lookup().find(entity, context);
+        }
+        return queryEntityInternal(snapshot, entity, capability, context);
     }
 
-    /**
-     * Logs the outcome of chemical handler lookups on block entities (rate limited per block entity type and side), so that a missing chemical
-     * handler (no provider registered, side disabled by the side configuration, no containers on that side) can be told apart from a working one.
-     */
-    private static <T, C> void diagChemicalQuery(BlockCapability<T, C> capability, BlockPos pos, BlockEntity blockEntity, C context, T result) {
-        if (!io.github.joelyeen.mekanismfabric.compat.Diag.isEnabled()) {
-            return;
-        }
-        BlockEntityType<?> type = blockEntity.getType();
-        if (result != null) {
-            int size = result instanceof io.github.joelyeen.mekanismfabric.compat.transfer.ResourceHandler<?> handler ? handler.size() : -1;
-            io.github.joelyeen.mekanismfabric.compat.Diag.log(diagKey("cap-chem-ok", type, context), "chemical handler found at {} ({}) side {}: {} with {} container(s)",
-                  pos, net.minecraft.core.registries.BuiltInRegistries.BLOCK_ENTITY_TYPE.getKey(type), context, result.getClass().getSimpleName(), size);
-            return;
-        }
-        Map<BlockEntityType<?>, List<ICapabilityProvider<?, ?, ?>>> byType = BLOCK_ENTITY_PROVIDERS.get(capability);
-        int providers = byType == null ? 0 : byType.getOrDefault(type, List.of()).size();
-        io.github.joelyeen.mekanismfabric.compat.Diag.log(diagKey("cap-chem-null", type, context),
-              "no chemical handler at {} ({}) side {}: {} provider(s) registered for this block entity type (0 = never registered, otherwise the side is disabled in the side config or has no containers)",
-              pos, net.minecraft.core.registries.BuiltInRegistries.BLOCK_ENTITY_TYPE.getKey(type), context, providers);
-    }
-
-    /** One time summary of which block entity types received a chemical handler provider, called once after capability registration. */
-    public static void logChemicalSummary() {
-        int types = 0;
-        StringBuilder interesting = new StringBuilder();
-        synchronized (CapabilityRegistry.class) {
-            for (Map.Entry<BlockCapability<?, ?>, Map<BlockEntityType<?>, List<ICapabilityProvider<?, ?, ?>>>> entry : BLOCK_ENTITY_PROVIDERS.entrySet()) {
-                if (!CHEMICAL_PATH.equals(entry.getKey().name().getPath())) {
-                    continue;
-                }
-                types += entry.getValue().size();
-                for (BlockEntityType<?> type : entry.getValue().keySet()) {
-                    String id = String.valueOf(net.minecraft.core.registries.BuiltInRegistries.BLOCK_ENTITY_TYPE.getKey(type));
-                    if (id.contains("chemical_tank") || id.contains("pressurized_tube") || id.contains("isotopic_centrifuge")) {
-                        interesting.append(id).append(' ');
-                    }
-                }
+    private static <T, C> T queryEntityInternal(Snapshot data, Entity entity, EntityCapability<T, C> capability, C context) {
+        Map<EntityType<?>, List<ICapabilityProvider<Entity, ?, ?>>> byType;
+        List<ICapabilityProvider<Entity, ?, ?>> providers;
+        if (data != null) {
+            byType = data.entityProviders.get(capability);
+            providers = byType == null ? List.of() : byType.getOrDefault(entity.getType(), List.of());
+        } else {
+            synchronized (CapabilityRegistry.class) {
+                byType = ENTITY_PROVIDERS.get(capability);
+                providers = byType == null ? List.of() : List.copyOf(byType.getOrDefault(entity.getType(), List.of()));
             }
         }
-        io.github.joelyeen.mekanismfabric.compat.Diag.log("cap-chem-summary", "chemical handler providers registered for {} block entity types; tanks/tubes/centrifuge among them: {}", types, interesting);
+        T result = runEntityProviders(providers, entity, context);
+        return result != null ? result : VanillaCapabilities.queryEntity(entity, capability, context);
     }
 
-    /**
-     * Queries an entity capability.
-     *
-     * @return the capability, or {@code null} if no provider supplies one
-     */
     @SuppressWarnings("unchecked")
-    public static <T, C> T queryEntity(Entity entity, EntityCapability<T, C> capability, C context) {
-        Map<EntityType<?>, List<ICapabilityProvider<Entity, ?, ?>>> byType = ENTITY_PROVIDERS.get(capability);
-        List<ICapabilityProvider<Entity, ?, ?>> providers = byType == null ? List.of() : byType.getOrDefault(entity.getType(), List.of());
+    private static <T, C> T runEntityProviders(List<ICapabilityProvider<Entity, ?, ?>> providers, Entity entity, C context) {
         for (ICapabilityProvider<Entity, ?, ?> provider : providers) {
             T result = ((ICapabilityProvider<Entity, C, T>) provider).getCapability(entity, context);
             if (result != null) {
                 return result;
             }
         }
-        //Fallback for vanilla entities (player inventories), NeoForge registers these itself
-        return providers.isEmpty() ? VanillaCapabilities.queryEntity(entity, capability, context) : null;
+        return null;
     }
 
-    /**
-     * Queries an item capability. An empty stack never has capabilities.
-     *
-     * @return the capability, or {@code null} if no provider supplies one
-     */
-    @SuppressWarnings("unchecked")
     public static <T, C> T queryItem(ItemStack stack, ItemCapability<T, C> capability, C context) {
-        if (stack.isEmpty()) {
+        if (stack == null || stack.isEmpty()) {
             return null;
         }
-        Map<Item, List<ICapabilityProvider<ItemStack, ?, ?>>> byItem = ITEM_PROVIDERS.get(capability);
-        List<ICapabilityProvider<ItemStack, ?, ?>> providers = byItem == null ? List.of() : byItem.getOrDefault(stack.getItem(), List.of());
+        if (frozen) {
+            return capability.lookup().find(stack, context);
+        }
+        return queryItemInternal(snapshot, stack, capability, context);
+    }
+
+    private static <T, C> T queryItemInternal(Snapshot data, ItemStack stack, ItemCapability<T, C> capability, C context) {
+        List<ICapabilityProvider<ItemStack, ?, ?>> providers;
+        if (data != null) {
+            Map<Item, List<ICapabilityProvider<ItemStack, ?, ?>>> byItem = data.itemProviders.get(capability);
+            providers = byItem == null ? List.of() : byItem.getOrDefault(stack.getItem(), List.of());
+        } else {
+            synchronized (CapabilityRegistry.class) {
+                Map<Item, List<ICapabilityProvider<ItemStack, ?, ?>>> byItem = ITEM_PROVIDERS.get(capability);
+                List<ICapabilityProvider<ItemStack, ?, ?>> found = byItem == null ? List.of() : byItem.get(stack.getItem());
+                providers = found == null ? List.of() : List.copyOf(found);
+            }
+        }
+        T result = runItemProviders(providers, stack, context);
+        return result != null ? result : VanillaCapabilities.queryItem(stack, capability, context);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <T, C> T runItemProviders(List<ICapabilityProvider<ItemStack, ?, ?>> providers, ItemStack stack, C context) {
         for (ICapabilityProvider<ItemStack, ?, ?> provider : providers) {
             T result = ((ICapabilityProvider<ItemStack, C, T>) provider).getCapability(stack, context);
             if (result != null) {
@@ -252,5 +272,61 @@ public final class CapabilityRegistry {
             }
         }
         return null;
+    }
+
+    /** One-time summary of chemical handler providers, called by bootstrap after capability registration. */
+    public static void logChemicalSummary() {
+        int types = 0;
+        StringBuilder interesting = new StringBuilder();
+        synchronized (CapabilityRegistry.class) {
+            for (Map.Entry<BlockCapability<?, ?>, Map<BlockEntityType<?>, List<ICapabilityProvider<?, ?, ?>>>> entry : BLOCK_ENTITY_PROVIDERS.entrySet()) {
+                if (!"chemical_handler".equals(entry.getKey().name().getPath())) {
+                    continue;
+                }
+                types += entry.getValue().size();
+                for (BlockEntityType<?> type : entry.getValue().keySet()) {
+                    String id = String.valueOf(BuiltInRegistries.BLOCK_ENTITY_TYPE.getKey(type));
+                    if (id.contains("chemical_tank") || id.contains("pressurized_tube") || id.contains("isotopic_centrifuge")) {
+                        interesting.append(id).append(' ');
+                    }
+                }
+            }
+        }
+        io.github.joelyeen.mekanismfabric.compat.Diag.log("cap-chem-summary",
+              "chemical handler providers registered for {} block entity types; tanks/tubes/centrifuge among them: {}", types, interesting);
+    }
+
+    /** Immutable snapshot of the frozen provider tables for lock-free lookup. */
+    private static final class Snapshot {
+
+        final Map<BlockCapability<?, ?>, Map<Block, List<IBlockCapabilityProvider<?, ?>>>> blockProviders;
+        final Map<BlockCapability<?, ?>, Map<BlockEntityType<?>, List<ICapabilityProvider<?, ?, ?>>>> blockEntityProviders;
+        final Map<ItemCapability<?, ?>, Map<Item, List<ICapabilityProvider<ItemStack, ?, ?>>>> itemProviders;
+        final Map<EntityCapability<?, ?>, Map<EntityType<?>, List<ICapabilityProvider<Entity, ?, ?>>>> entityProviders;
+        final Set<BlockCapability<?, ?>> proxyable;
+
+        Snapshot(Map<BlockCapability<?, ?>, Map<Block, List<IBlockCapabilityProvider<?, ?>>>> block,
+                 Map<BlockCapability<?, ?>, Map<BlockEntityType<?>, List<ICapabilityProvider<?, ?, ?>>>> blockEntity,
+                 Map<ItemCapability<?, ?>, Map<Item, List<ICapabilityProvider<ItemStack, ?, ?>>>> item,
+                 Map<EntityCapability<?, ?>, Map<EntityType<?>, List<ICapabilityProvider<Entity, ?, ?>>>> entity,
+                 Set<BlockCapability<?, ?>> proxyableSet) {
+            this.blockProviders = freezeMap(block);
+            this.blockEntityProviders = freezeMap(blockEntity);
+            this.itemProviders = freezeMap(item);
+            this.entityProviders = freezeMap(entity);
+            this.proxyable = Set.copyOf(proxyableSet);
+        }
+
+        private static <C, K, P> Map<C, Map<K, List<P>>> freezeMap(Map<C, Map<K, List<P>>> source) {
+            Map<C, Map<K, List<P>>> outer = new IdentityHashMap<>(source.size());
+            for (Map.Entry<C, Map<K, List<P>>> entry : source.entrySet()) {
+                Map<K, List<P>> inner = new HashMap<>(entry.getValue().size());
+                for (Map.Entry<K, List<P>> innerEntry : entry.getValue().entrySet()) {
+                    inner.put(innerEntry.getKey(), List.copyOf(innerEntry.getValue()));
+                }
+                outer.put(entry.getKey(), Collections.unmodifiableMap(inner));
+            }
+            return Collections.unmodifiableMap(outer);
+        }
     }
 }

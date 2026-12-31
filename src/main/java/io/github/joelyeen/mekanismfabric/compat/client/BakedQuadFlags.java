@@ -1,6 +1,6 @@
 package io.github.joelyeen.mekanismfabric.compat.client;
 
-/** Stand-in for NeoForge's BakedQuad.FLAG_* material flags. */
+/** Material flag bits exposed by block state models for NeoForge-style queries. */
 public final class BakedQuadFlags {
 
     public static final int TRANSLUCENT = 1;

@@ -4,6 +4,7 @@ import net.minecraft.client.resources.model.ModelBaker;
 import net.minecraft.client.resources.model.ModelDebugName;
 import net.minecraft.client.resources.model.ResolvableModel;
 
+/** A standalone model that can be resolved and baked by the client model bakery. */
 public interface UnbakedStandaloneModel<T> extends ResolvableModel {
 
     T bake(ModelBaker baker, ModelDebugName name);

@@ -1,9 +1,10 @@
 package io.github.joelyeen.mekanismfabric.compat.permission;
 
 import java.util.UUID;
-import org.jspecify.annotations.Nullable;
 import net.minecraft.server.level.ServerPlayer;
+import org.jspecify.annotations.Nullable;
 
+/** A typed permission node with an optional set of dynamic context keys and a default resolver. */
 public class PermissionNode<T> {
 
     @FunctionalInterface
@@ -18,11 +19,12 @@ public class PermissionNode<T> {
     private final PermissionDynamicContextKey<?>[] dynamics;
 
     @SafeVarargs
-    public PermissionNode(String modid, String nodeName, PermissionType<T> type, PermissionResolver<T> defaultResolver, PermissionDynamicContextKey<?>... dynamics) {
-        this.nodeName = modid + "." + nodeName;
-        this.type = type;
-        this.defaultResolver = defaultResolver;
-        this.dynamics = dynamics;
+    public PermissionNode(String modid, String nodeName, PermissionType<T> type, PermissionResolver<T> defaultResolver,
+          PermissionDynamicContextKey<?>... dynamics) {
+        this.nodeName = java.util.Objects.requireNonNull(modid, "modid") + "." + java.util.Objects.requireNonNull(nodeName, "nodeName");
+        this.type = java.util.Objects.requireNonNull(type, "type");
+        this.defaultResolver = java.util.Objects.requireNonNull(defaultResolver, "defaultResolver");
+        this.dynamics = dynamics == null ? new PermissionDynamicContextKey<?>[0] : dynamics.clone();
     }
 
     public String getNodeName() {
@@ -38,6 +40,6 @@ public class PermissionNode<T> {
     }
 
     public PermissionDynamicContextKey<?>[] getDynamics() {
-        return dynamics;
+        return dynamics.clone();
     }
 }

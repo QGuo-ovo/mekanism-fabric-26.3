@@ -5,6 +5,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import mekanism.common.integration.lookingat.ILookingAtElement;
 import mekanism.common.integration.lookingat.LookingAtElementType;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
@@ -14,6 +15,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.entity.Entity;
@@ -23,21 +25,20 @@ import net.minecraft.world.level.block.state.BlockState;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Client side cache and requester for {@link LookingAtSync}. Only load this class on the client.
+ * Client side bounded LRU cache and rate-limited requester for {@link LookingAtSync}. Only load this class on the client.
  * <p>
- * Both caches are bounded LRUs. A response is decoded exactly once when it arrives and the immutable element list is
- * cached, so hovering a block only does a hash lookup per frame instead of re-decoding the payload. Stale entries keep
- * being returned while a refresh request is in flight (the request is rate limited per target), so the tooltip does not
- * flicker when the data ages. Entries are keyed by dimension + position (or entity type + id) and dropped on join/leave.
+ * Responses are decoded once on the client main thread ({@code context.client().execute(...)}) into immutable element
+ * lists. Hovering only reads the cache and rate-limits refresh requests (250ms per target), returning stale data while a
+ * refresh is in flight to prevent tooltip flicker.
  */
 public final class LookingAtClientSync {
 
     private static final long REQUEST_INTERVAL_NANOS = TimeUnit.MILLISECONDS.toNanos(250);
-    /** Responses larger than this are ignored (the server caps them at the same value). */
     private static final int MAX_RESPONSE_BYTES = 16 * 1024;
     private static final int MAX_BLOCK_ENTRIES = 256;
     private static final int MAX_ENTITY_ENTRIES = 128;
     private static final int MAX_REQUEST_ENTRIES = 512;
+    private static final AtomicBoolean REGISTERED = new AtomicBoolean();
 
     private static final Map<BlockKey, CacheEntry> CACHE = newLru(MAX_BLOCK_ENTRIES);
     private static final Map<EntityKey, CacheEntry> ENTITY_CACHE = newLru(MAX_ENTITY_ENTRIES);
@@ -53,7 +54,7 @@ public final class LookingAtClientSync {
     private static final class CacheEntry {
 
         final long receivedAtNanos;
-        /** Immutable; empty means the server explicitly reported no elements (nothing to show). */
+        /** Immutable; empty means the server explicitly reported no elements. */
         final List<ILookingAtElement> decoded;
 
         CacheEntry(long receivedAtNanos, List<ILookingAtElement> decoded) {
@@ -76,39 +77,50 @@ public final class LookingAtClientSync {
 
     /** Registers the clientbound receivers. Call from {@link ClientPayloads#registerAll()}. */
     public static void register() {
+        if (!REGISTERED.compareAndSet(false, true)) {
+            return;
+        }
         ClientPlayNetworking.registerGlobalReceiver(LookingAtSync.LookingAtResponsePayload.TYPE, (payload, context) -> {
             Minecraft client = context.client();
-            BlockPos pos = payload.pos();
-            ResourceKey<Level> dimension = payload.dimension();
-            byte[] data = payload.data();
-            Level level = client.level;
-            if (level == null || pos == null || dimension == null || data == null || data.length > MAX_RESPONSE_BYTES) {
-                return;
-            }
-            List<ILookingAtElement> decoded = decode(data, level.registryAccess());
-            synchronized (CACHE) {
-                CACHE.put(new BlockKey(dimension, pos), new CacheEntry(System.nanoTime(), decoded));
-            }
+            client.execute(() -> {
+                Level level = client.level;
+                BlockPos pos = payload.pos();
+                ResourceKey<Level> dimension = payload.dimension();
+                byte[] data = payload.data();
+                if (level == null || pos == null || dimension == null || data == null || data.length > MAX_RESPONSE_BYTES) {
+                    return;
+                }
+                List<ILookingAtElement> decoded = decode(data, level.registryAccess());
+                if (decoded != null) {
+                    synchronized (CACHE) {
+                        CACHE.put(new BlockKey(dimension, pos), new CacheEntry(System.nanoTime(), decoded));
+                    }
+                }
+            });
         });
         ClientPlayNetworking.registerGlobalReceiver(LookingAtSync.LookingAtEntityResponsePayload.TYPE, (payload, context) -> {
             Minecraft client = context.client();
-            ResourceKey<Level> dimension = payload.dimension();
-            Identifier entityType = payload.entityType();
-            byte[] data = payload.data();
-            Level level = client.level;
-            if (level == null || dimension == null || entityType == null || data == null || data.length > MAX_RESPONSE_BYTES) {
-                return;
-            }
-            List<ILookingAtElement> decoded = decode(data, level.registryAccess());
-            synchronized (ENTITY_CACHE) {
-                ENTITY_CACHE.put(new EntityKey(dimension, payload.entityId(), entityType), new CacheEntry(System.nanoTime(), decoded));
-            }
+            client.execute(() -> {
+                Level level = client.level;
+                ResourceKey<Level> dimension = payload.dimension();
+                Identifier entityType = payload.entityType();
+                byte[] data = payload.data();
+                if (level == null || dimension == null || entityType == null || data == null || data.length > MAX_RESPONSE_BYTES) {
+                    return;
+                }
+                List<ILookingAtElement> decoded = decode(data, level.registryAccess());
+                if (decoded != null) {
+                    synchronized (ENTITY_CACHE) {
+                        ENTITY_CACHE.put(new EntityKey(dimension, payload.entityId(), entityType), new CacheEntry(System.nanoTime(), decoded));
+                    }
+                }
+            });
         });
         ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> clear());
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> clear());
     }
 
-    /** Drops all cached responses and throttle state (on new connections, disconnects and when leaving a dimension). */
+    /** Drops all cached responses and throttle state. */
     public static void clear() {
         synchronized (CACHE) {
             CACHE.clear();
@@ -122,9 +134,8 @@ public final class LookingAtClientSync {
     }
 
     /**
-     * Returns the latest known elements for the block at {@code pos} and (rate-limited) asks the server for a fresh copy
-     * once the cached copy is older than the refresh interval. Returns {@code null} if nothing is known yet, the target is
-     * not a Mekanism block (no request is sent for other blocks), or the server reported no elements.
+     * Returns the latest known elements for the block at {@code pos} and (rate-limited) asks the server for a fresh copy.
+     * Returns {@code null} if nothing is known yet, the block is not a Mekanism block, or the server reported no elements.
      */
     public static @Nullable List<ILookingAtElement> getOrRequest(BlockPos pos) {
         Minecraft mc = Minecraft.getInstance();
@@ -136,7 +147,6 @@ public final class LookingAtClientSync {
         BlockState state = level.getBlockState(pos);
         BlockEntity tile = level.getBlockEntity(pos);
         if (!LookingAtSync.isMekanismTarget(state, tile)) {
-            // Not owned by Mekanism (any more): never request, and drop a stale entry left by a replaced block
             synchronized (CACHE) {
                 CACHE.remove(key);
             }
@@ -153,10 +163,7 @@ public final class LookingAtClientSync {
         return entry == null || entry.decoded.isEmpty() ? null : entry.decoded;
     }
 
-    /**
-     * Returns the latest known elements for the given entity and (rate-limited) asks the server for a fresh copy. Only
-     * meaningful for entities Mekanism knows how to describe (the Robit); other entities simply resolve to {@code null}.
-     */
+    /** Returns the latest known elements for the given entity and (rate-limited) asks the server for a fresh copy. */
     public static @Nullable List<ILookingAtElement> getOrRequestEntity(Entity entity) {
         Minecraft mc = Minecraft.getInstance();
         Level level = mc.level;
@@ -174,13 +181,13 @@ public final class LookingAtClientSync {
             entry = ENTITY_CACHE.get(key);
         }
         if (entry == null || now - entry.receivedAtNanos >= REQUEST_INTERVAL_NANOS) {
-            request(LookingAtSync.LookingAtEntityRequestPayload.TYPE, key, new LookingAtSync.LookingAtEntityRequestPayload(key.dimension(), key.entityId()), now);
+            request(LookingAtSync.LookingAtEntityRequestPayload.TYPE, key,
+                  new LookingAtSync.LookingAtEntityRequestPayload(key.dimension(), key.entityId()), now);
         }
         return entry == null || entry.decoded.isEmpty() ? null : entry.decoded;
     }
 
-    private static <T extends net.minecraft.network.protocol.common.custom.CustomPacketPayload> void request(
-          net.minecraft.network.protocol.common.custom.CustomPacketPayload.Type<T> type, Object key, T payload, long now) {
+    private static <T extends CustomPacketPayload> void request(CustomPacketPayload.Type<T> type, Object key, T payload, long now) {
         try {
             if (!ClientPlayNetworking.canSend(type)) {
                 return;
@@ -190,26 +197,21 @@ public final class LookingAtClientSync {
                 if (last != null && now - last < REQUEST_INTERVAL_NANOS) {
                     return;
                 }
-            }
-            ClientPlayNetworking.send(payload);
-            synchronized (LAST_REQUEST) {
                 LAST_REQUEST.put(key, now);
             }
+            ClientPlayNetworking.send(payload);
         } catch (RuntimeException ignored) {
-            // Connection closing or channel not negotiated yet: do not consume the throttle window
+            // Connection closing or channel not negotiated yet: do not fail the tooltip query
         }
     }
 
-    private static List<ILookingAtElement> decode(byte[] data, RegistryAccess registries) {
+    private static @Nullable List<ILookingAtElement> decode(byte[] data, RegistryAccess registries) {
         RegistryFriendlyByteBuf buf = new RegistryFriendlyByteBuf(Unpooled.wrappedBuffer(data), registries);
         try {
             List<ILookingAtElement> decoded = LookingAtElementType.ELEMENT_LIST_STREAM_CODEC.decode(buf);
-            if (decoded == null || decoded.isEmpty()) {
-                return List.of();
-            }
-            return List.copyOf(decoded);
+            return decoded == null || decoded.isEmpty() ? List.of() : List.copyOf(decoded);
         } catch (RuntimeException e) {
-            return List.of();
+            return null;
         } finally {
             buf.release();
         }

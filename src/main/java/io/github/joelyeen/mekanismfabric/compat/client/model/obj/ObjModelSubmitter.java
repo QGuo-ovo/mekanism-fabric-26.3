@@ -2,6 +2,7 @@ package io.github.joelyeen.mekanismfabric.compat.client.model.obj;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -17,31 +18,36 @@ import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
 /**
- * Draws a model read by {@link ObjArmorModels} as custom geometry (one submit per texture). Replaces NeoForge's baked OBJ block models, for which
- * there is no loader on Fabric, in block entity renderers and special item renderers (Generators wind generator).
+ * Draws an {@link ObjArmorModels} model as custom geometry through vanilla's {@link SubmitNodeCollector} (one submit per
+ * texture, plus an optional armor-glint pass). Used in place of NeoForge's baked OBJ block models by block entity and
+ * special item renderers on the render thread.
  */
 public final class ObjModelSubmitter {
 
     private ObjModelSubmitter() {
     }
 
-    /** Cutout render of every quad of the model (all groups), double sided, at the pose stack's current transform. */
+    /** Cutout render of every quad of the model (all groups) at the pose stack's current transform. */
     public static void submit(SubmitNodeCollector collector, PoseStack poseStack, ObjArmorModels.Model model, int lightCoords, int overlayCoords) {
         submit(collector, poseStack, model, model.partNames(), lightCoords, overlayCoords, false);
     }
 
-    /** As {@link #submit(SubmitNodeCollector, PoseStack, ObjArmorModels.Model, int, int)} but only the given groups and with an optional enchantment glint pass. */
+    /** Renders only the given groups, with an optional enchantment glint pass. */
     public static void submit(SubmitNodeCollector collector, PoseStack poseStack, ObjArmorModels.Model model, Set<String> groups, int lightCoords,
           int overlayCoords, boolean foil) {
-        Map<Identifier, List<Quad>> byTexture = new java.util.LinkedHashMap<>();
+        Map<Identifier, List<Quad>> byTexture = new LinkedHashMap<>();
         for (Quad quad : model.quads(groups)) {
-            byTexture.computeIfAbsent(quad.texture(), _ -> new ArrayList<>()).add(quad);
+            if (quad.texture() != null) {
+                byTexture.computeIfAbsent(quad.texture(), key -> new ArrayList<>()).add(quad);
+            }
         }
         for (Map.Entry<Identifier, List<Quad>> entry : byTexture.entrySet()) {
-            submitQuads(collector, poseStack, RenderTypes.entityCutout(entry.getKey()), entry.getValue(), lightCoords, overlayCoords);
+            Identifier texture = entry.getKey();
+            List<Quad> quads = entry.getValue();
+            submitQuads(collector, poseStack, RenderTypes.entityCutout(texture), quads, lightCoords, overlayCoords);
             if (foil) {
-                //Same render type the MekaSuit armor uses for its glint pass
-                submitQuads(collector.order(1), poseStack, RenderTypes.armorCutoutNoCullGlint(entry.getKey()), entry.getValue(), lightCoords, OverlayTexture.NO_OVERLAY);
+                //Same glint render type and ordering phase as MekaSuit armor's enchantment pass.
+                submitQuads(collector.order(1), poseStack, RenderTypes.armorCutoutNoCullGlint(texture), quads, lightCoords, OverlayTexture.NO_OVERLAY);
             }
         }
     }
@@ -49,16 +55,18 @@ public final class ObjModelSubmitter {
     private static void submitQuads(OrderedSubmitNodeCollector collector, PoseStack poseStack, RenderType renderType, List<Quad> quads, int light, int overlay) {
         collector.submitCustomGeometry(poseStack, renderType, (pose, buffer) -> {
             Matrix4f matrix = pose.pose();
-            Vector3f normal = new Vector3f();
+            Vector3f inNormal = new Vector3f();
+            Vector3f outNormal = new Vector3f();
             for (Quad q : quads) {
-                pose.transformNormal(new Vector3f(q.nx(), q.ny(), q.nz()), normal);
+                inNormal.set(q.nx(), q.ny(), q.nz());
+                pose.transformNormal(inNormal, outNormal);
                 for (int i = 0; i < 4; i++) {
                     buffer.addVertex(matrix, q.x()[i], q.y()[i], q.z()[i])
                           .setColor(CommonColors.WHITE)
                           .setUv(q.u()[i], q.v()[i])
                           .setOverlay(overlay)
                           .setLight(light)
-                          .setNormal(normal.x(), normal.y(), normal.z());
+                          .setNormal(outNormal.x(), outNormal.y(), outNormal.z());
                 }
             }
         });

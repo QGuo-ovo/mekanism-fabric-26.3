@@ -6,15 +6,18 @@ import io.github.joelyeen.mekanismfabric.compat.transfer.resource.ResourceStack;
 import io.github.joelyeen.mekanismfabric.compat.transfer.transaction.SnapshotJournal;
 import io.github.joelyeen.mekanismfabric.compat.transfer.transaction.TransactionContext;
 
-/** An access to an in-memory item and amount that is not stored anywhere. */
+/** An in-memory access to a resource and count not tied to any world or inventory location. */
 final class DetachedItemAccess extends SnapshotJournal<ResourceStack<ItemResource>> implements ItemAccess {
 
     private ItemResource resource;
     private int amount;
 
     DetachedItemAccess(ItemResource resource, int amount) {
-        this.resource = resource;
-        this.amount = resource.isEmpty() ? 0 : amount;
+        this.resource = resource.isEmpty() ? ItemResource.EMPTY : resource;
+        this.amount = resource.isEmpty() ? 0 : Math.max(0, amount);
+        if (this.amount == 0) {
+            this.resource = ItemResource.EMPTY;
+        }
     }
 
     @Override
@@ -33,10 +36,14 @@ final class DetachedItemAccess extends SnapshotJournal<ResourceStack<ItemResourc
         if (toInsertAmount == 0 || !resource.isEmpty() && !resource.equals(toInsert)) {
             return 0;
         }
+        int inserted = (int) Math.min(toInsertAmount, Integer.MAX_VALUE - (long) amount);
+        if (inserted <= 0) {
+            return 0;
+        }
         updateSnapshots(transaction);
         resource = toInsert;
-        amount += toInsertAmount;
-        return toInsertAmount;
+        amount += inserted;
+        return inserted;
     }
 
     @Override

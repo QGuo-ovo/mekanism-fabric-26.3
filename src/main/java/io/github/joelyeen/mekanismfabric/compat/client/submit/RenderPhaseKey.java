@@ -1,7 +1,12 @@
 package io.github.joelyeen.mekanismfabric.compat.client.submit;
 
+import java.util.Objects;
 import net.minecraft.resources.Identifier;
 
-/** Names a phase of the level renderer where custom submits may be queued. */
+/** Typed identifier for a custom submit phase in the level renderer. */
 public record RenderPhaseKey<T>(Identifier id) {
+
+    public RenderPhaseKey {
+        Objects.requireNonNull(id, "id");
+    }
 }

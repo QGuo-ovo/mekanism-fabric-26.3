@@ -1,14 +1,16 @@
 package io.github.joelyeen.mekanismfabric.compat.client.event.sound;
 
 import io.github.joelyeen.mekanismfabric.compat.bus.Event;
+import java.util.Objects;
 import net.minecraft.client.sounds.SoundEngine;
 
+/** Posted when a {@link SoundEngine} instance is created and available to client listeners. */
 public class SoundEngineLoadEvent extends Event {
 
     private final SoundEngine engine;
 
     public SoundEngineLoadEvent(SoundEngine engine) {
-        this.engine = engine;
+        this.engine = Objects.requireNonNull(engine, "engine");
     }
 
     public SoundEngine getEngine() {

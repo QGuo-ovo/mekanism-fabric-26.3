@@ -4,17 +4,17 @@ import io.github.joelyeen.mekanismfabric.compat.bus.Event;
 import io.github.joelyeen.mekanismfabric.compat.bus.IModBusEvent;
 import java.util.ArrayList;
 import java.util.List;
-import net.minecraft.client.resources.model.sprite.AtlasManager.AtlasConfig;
+import net.minecraft.client.resources.model.sprite.AtlasManager;
 
 public class RegisterTextureAtlasesEvent extends Event implements IModBusEvent {
 
-    private final List<AtlasConfig> atlases = new ArrayList<>();
+    private final List<AtlasManager.AtlasConfig> atlases = new ArrayList<>();
 
-    public void register(AtlasConfig config) {
-        atlases.add(config);
+    public void register(AtlasManager.AtlasConfig atlas) {
+        atlases.add(atlas);
     }
 
-    public List<AtlasConfig> atlases() {
+    public List<AtlasManager.AtlasConfig> atlases() {
         return atlases;
     }
 }

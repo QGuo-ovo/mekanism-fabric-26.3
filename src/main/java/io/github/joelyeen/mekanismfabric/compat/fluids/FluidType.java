@@ -1,17 +1,23 @@
 package io.github.joelyeen.mekanismfabric.compat.fluids;
 
-import net.minecraft.world.entity.player.Player;
 import java.util.HashMap;
 import java.util.Map;
+import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvent;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.MoverType;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.material.FluidState;
+import net.minecraft.world.phys.Vec3;
+import org.jspecify.annotations.Nullable;
 
 /**
- * Describes the physical properties of a fluid, shared by all fluids of the same kind (such as a source and its flowing
- * variant). Stand-in for NeoForge's {@code FluidType}.
+ * Describes physical properties of a kind of fluid (shared by source and flowing variants), stand-in for NeoForge's {@code FluidType}.
  */
 public class FluidType {
 
@@ -72,12 +78,11 @@ public class FluidType {
         return viscosity;
     }
 
-    /** {@return whether the fluid floats upward, which is the case for negative density} */
     public boolean isLighterThanAir() {
         return density < 0;
     }
 
-    public SoundEvent getSound(@org.jspecify.annotations.Nullable Player player, net.minecraft.world.level.BlockGetter level, BlockPos pos, SoundAction action) {
+    public SoundEvent getSound(@Nullable Player player, BlockGetter level, BlockPos pos, SoundAction action) {
         return getSound(action);
     }
 
@@ -85,35 +90,60 @@ public class FluidType {
         return sounds.get(action);
     }
 
-    /** {@return the bucket item that holds the given fluid} */
     public ItemStack getBucket(FluidStack stack) {
         return new ItemStack(stack.getFluid().getBucket());
     }
 
-    /** Fabric has no fluid type physics, so these are never called. Kept so subclasses keep compiling. */
-    public void setItemMovement(net.minecraft.world.entity.item.ItemEntity entity) {
+    /** Applies viscosity-scaled damping and buoyancy to an item floating in this fluid. */
+    public void setItemMovement(ItemEntity entity) {
+        Vec3 velocity = entity.getDeltaMovement();
+        double viscosityRatio = 1000.0 / Math.max(100, viscosity);
+        double retention = Math.max(0.5, Math.min(0.99, 0.98 * viscosityRatio));
+        double buoyancy = isLighterThanAir() ? 0.03 : (density < 1000 ? 0.01 : -0.002);
+        entity.setDeltaMovement(velocity.x * retention, velocity.y * retention + buoyancy, velocity.z * retention);
     }
 
-    public boolean move(net.minecraft.world.entity.LivingEntity entity, net.minecraft.world.phys.Vec3 input, double gravity) {
-        return false;
+    /**
+     * Moves a living entity inside this fluid. Returns {@code false} to delegate to vanilla water-like travel physics, and {@code true}
+     * when custom movement was applied (for example for negative-density fluids that float upward or non-standard viscosity).
+     */
+    public boolean move(LivingEntity entity, Vec3 input, double gravity) {
+        if (viscosity == 1000 && density >= 0) {
+            return false;
+        }
+        double viscosityScale = 1000.0 / Math.max(100, viscosity);
+        float moveSpeed = (float) Math.max(0.002, motionScale * 1.4 * viscosityScale * FluidPhysics.swimSpeed(entity));
+        entity.moveRelative(moveSpeed, input);
+        entity.move(MoverType.SELF, entity.getDeltaMovement());
+        Vec3 velocity = entity.getDeltaMovement();
+        double retention = Math.max(0.5, Math.min(0.9, 0.8 * viscosityScale));
+        double sinkRate = gravity * (density >= 0 ? Math.min(1.5, density / 1000.0) : -0.5);
+        double vertical = isLighterThanAir() ? Math.min(0.25, Math.max(0.04, velocity.y + 0.03)) : velocity.y - sinkRate;
+        entity.setDeltaMovement(velocity.x * retention, vertical * retention, velocity.z * retention);
+        entity.resetFallDistance();
+        return true;
     }
 
-    public boolean canSwim(net.minecraft.world.entity.LivingEntity entity) {
+    public boolean canSwim(LivingEntity entity) {
         return true;
     }
 
     public boolean isVaporizedOnPlacement(Level level, BlockPos pos, FluidStack stack) {
-        return false;
+        //Vaporize when placed into fire or onto lava-adjacent hot blocks in Nether, matching high-temperature fluid behaviour
+        if (temperature < 373) {
+            return false;
+        }
+        return level.getBlockState(pos).canBeReplaced() && level.getBlockState(pos).getFluidState().is(net.minecraft.tags.FluidTags.LAVA);
     }
 
-    public void onVaporize(@org.jspecify.annotations.Nullable Player player, Level level, BlockPos pos, FluidStack stack) {
+    public void onVaporize(@Nullable Player player, Level level, BlockPos pos, FluidStack stack) {
+        level.levelEvent(player, 1504, pos, 0);
     }
 
-    public int getTemperature(net.minecraft.world.level.material.FluidState state, net.minecraft.world.level.BlockGetter level, BlockPos pos) {
+    public int getTemperature(FluidState state, BlockGetter level, BlockPos pos) {
         return getTemperature();
     }
 
-    /** {@return whether the fluid can be placed in the world at the given position} */
     public boolean canBePlacedInLevel(Level level, BlockPos pos, FluidStack stack) {
         return level.getBlockState(pos).canBeReplaced(stack.getFluid());
     }

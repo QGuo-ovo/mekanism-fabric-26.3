@@ -1,11 +1,11 @@
 package io.github.joelyeen.mekanismfabric.compat.capabilities;
 
-/**
- * Provides a capability for an object (block entity, item stack, entity) and a context. Returns {@code null} if the
- * capability is not available.
- */
+import org.jspecify.annotations.Nullable;
+
+/** Supplies a capability for a block entity, item stack or entity and context; {@code null} means unavailable. */
 @FunctionalInterface
 public interface ICapabilityProvider<T, C, CAP> {
 
+    @Nullable
     CAP getCapability(T object, C context);
 }

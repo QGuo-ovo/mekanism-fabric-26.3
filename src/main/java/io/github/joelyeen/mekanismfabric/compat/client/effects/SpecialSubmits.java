@@ -1,29 +1,27 @@
 package io.github.joelyeen.mekanismfabric.compat.client.effects;
 
 import io.github.joelyeen.mekanismfabric.compat.client.submit.RenderPhaseKey;
-import java.util.HashSet;
+import io.github.joelyeen.mekanismfabric.compat.client.submit.RenderPhaseKeys;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import net.fabricmc.fabric.api.client.rendering.v1.SubmitRenderPhase;
 import net.fabricmc.fabric.api.client.rendering.v1.SubmitRenderPhases;
 import net.minecraft.client.renderer.OrderedSubmitNodeCollector;
 import net.minecraft.client.renderer.feature.submit.SubmitNode;
+import net.minecraft.client.renderer.feature.submit.TranslucentSubmit;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Backs {@code ISubmitNodeCollectorExtension.submitSpecial}.
- * <p>
- * Verified against the 26.3 API dump: {@code SubmitNodeCollection} owns one public final {@code FeatureRenderPhase} per phase
- * ({@code solid}, {@code outline}, {@code shapeOutlines}, {@code afterTerrain}, {@code translucentBlocksAndItems},
- * {@code translucentCustomGeometry}, ...) and the {@code SubmitNodeStorage} wrappers delegate to {@code order(0)}. Fabric Rendering API
- * ({@code fabric-rendering-v1}) already exposes exactly that as {@code OrderedSubmitNodeCollector#submitCustom(SubmitRenderPhase, node)}
- * with {@link SubmitRenderPhases}, so this class only maps our {@link RenderPhaseKey} ids onto those constants.
- * The node's own {@code featureType()} is what selects the {@code FeatureRenderer} (registered in {@link ClientEffects#init()}).
+ * Backs {@code ISubmitNodeCollectorExtension.submitSpecial} by routing our typed {@link RenderPhaseKey}s onto Fabric's
+ * {@link SubmitRenderPhases} through {@link OrderedSubmitNodeCollector#submitCustom(SubmitRenderPhase, SubmitNode)}.
+ * Non-{@link TranslucentSubmit} nodes are never submitted into {@code TRANSLUCENT_BLOCKS_AND_ITEMS} (whose deferred render
+ * pass casts entries to {@link TranslucentSubmit}); they are redirected to {@code TRANSLUCENT_CUSTOM_GEOMETRY} instead.
  */
 public final class SpecialSubmits {
 
     private static final Logger LOGGER = LoggerFactory.getLogger("mekanism/special-submits");
-    private static final Set<String> WARNED = new HashSet<>();
+    private static final Set<String> WARNED = ConcurrentHashMap.newKeySet();
 
     private SpecialSubmits() {
     }
@@ -31,11 +29,13 @@ public final class SpecialSubmits {
     @SuppressWarnings({"unchecked", "rawtypes"})
     public static void submit(Object collector, RenderPhaseKey<?> phase, Object submit) {
         if (!(submit instanceof SubmitNode node)) {
-            warnOnce("not-a-node", "submitSpecial got a non SubmitNode: " + (submit == null ? "null" : submit.getClass().getName()));
+            warnOnce("not-a-node-" + (submit == null ? "null" : submit.getClass().getName()),
+                  "submitSpecial got a non SubmitNode: " + (submit == null ? "null" : submit.getClass().getName()));
             return;
         }
         if (!(collector instanceof OrderedSubmitNodeCollector ordered)) {
-            warnOnce("not-a-collector", "submitSpecial called on a non OrderedSubmitNodeCollector: " + (collector == null ? "null" : collector.getClass().getName()));
+            warnOnce("not-a-collector-" + (collector == null ? "null" : collector.getClass().getName()),
+                  "submitSpecial called on a non OrderedSubmitNodeCollector: " + (collector == null ? "null" : collector.getClass().getName()));
             return;
         }
         SubmitRenderPhase<?> renderPhase = phaseFor(phase);
@@ -43,17 +43,21 @@ public final class SpecialSubmits {
             warnOnce("phase-" + phase, "Unknown render phase " + phase + ", falling back to SOLID");
             renderPhase = SubmitRenderPhases.SOLID;
         }
+        if (renderPhase == SubmitRenderPhases.TRANSLUCENT_BLOCKS_AND_ITEMS && !(node instanceof TranslucentSubmit)) {
+            warnOnce("translucent-type-" + node.getClass().getName(),
+                  "Node " + node.getClass().getSimpleName() + " is not a TranslucentSubmit; routing to TRANSLUCENT_CUSTOM_GEOMETRY");
+            renderPhase = SubmitRenderPhases.TRANSLUCENT_CUSTOM_GEOMETRY;
+        }
         try {
-            //Raw call: TRANSLUCENT_BLOCKS_AND_ITEMS wants a TranslucentSubmit, every other phase takes any SubmitNode. A wrong node type
-            //surfaces as a ClassCastException from the phase's bridge method, which is logged below instead of crashing the frame.
             ordered.submitCustom((SubmitRenderPhase) renderPhase, node);
         } catch (RuntimeException e) {
-            warnOnce("fail-" + phase + node.getClass().getName(), "Custom submit " + node.getClass().getName() + " in phase " + phase + " failed: " + e);
+            warnOnce("fail-" + phase + "-" + node.getClass().getName(),
+                  "Custom submit " + node.getClass().getName() + " in phase " + phase + " failed: " + e);
         }
     }
 
     private static SubmitRenderPhase<?> phaseFor(RenderPhaseKey<?> key) {
-        if (key == null) {
+        if (key == null || key.id() == null) {
             return null;
         }
         return switch (key.id().getPath()) {

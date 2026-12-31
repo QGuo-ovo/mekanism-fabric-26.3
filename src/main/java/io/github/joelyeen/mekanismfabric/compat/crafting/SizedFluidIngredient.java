@@ -16,7 +16,7 @@ public record SizedFluidIngredient(FluidIngredient ingredient, int amount) {
           FluidIngredient.CODEC.fieldOf("ingredient").forGetter(SizedFluidIngredient::ingredient),
           ExtraCodecs.POSITIVE_INT.fieldOf("amount").forGetter(SizedFluidIngredient::amount)
     ).apply(instance, SizedFluidIngredient::new));
-    /** Network form: only simple and compound ingredients can be sent, as they are the only ones with a codec. */
+
     public static final StreamCodec<RegistryFriendlyByteBuf, SizedFluidIngredient> STREAM_CODEC = StreamCodec.composite(
           ByteBufCodecs.fromCodecWithRegistries(FluidIngredient.CODEC), SizedFluidIngredient::ingredient,
           ByteBufCodecs.VAR_INT, SizedFluidIngredient::amount,
@@ -24,8 +24,9 @@ public record SizedFluidIngredient(FluidIngredient ingredient, int amount) {
 
     public SizedFluidIngredient {
         if (amount <= 0) {
-            throw new IllegalArgumentException("Amount must be positive");
+            throw new IllegalArgumentException("Amount must be positive: " + amount);
         }
+        ingredient = java.util.Objects.requireNonNull(ingredient, "ingredient");
     }
 
     public static SizedFluidIngredient of(Fluid fluid, int amount) {
@@ -33,6 +34,6 @@ public record SizedFluidIngredient(FluidIngredient ingredient, int amount) {
     }
 
     public boolean test(FluidStack stack) {
-        return ingredient.test(stack) && stack.getAmount() >= amount;
+        return stack != null && !stack.isEmpty() && ingredient.test(stack) && stack.getAmount() >= amount;
     }
 }

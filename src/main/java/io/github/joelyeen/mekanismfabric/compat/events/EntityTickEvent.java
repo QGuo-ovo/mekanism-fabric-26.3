@@ -3,7 +3,7 @@ package io.github.joelyeen.mekanismfabric.compat.events;
 import io.github.joelyeen.mekanismfabric.compat.bus.Event;
 import net.minecraft.world.entity.Entity;
 
-/** Fired around an entity tick. Nothing posts it yet (docs/PORTING.md). */
+/** Fired around an entity's tick. */
 public abstract class EntityTickEvent extends Event {
 
     private final Entity entity;

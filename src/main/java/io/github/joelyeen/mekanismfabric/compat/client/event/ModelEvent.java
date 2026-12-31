@@ -7,14 +7,22 @@ import io.github.joelyeen.mekanismfabric.compat.client.model.standalone.UnbakedS
 import java.util.LinkedHashMap;
 import java.util.Map;
 import net.minecraft.client.resources.model.ModelBakery;
+import net.minecraft.resources.Identifier;
 import org.jspecify.annotations.Nullable;
 
-/** Model events. RegisterStandalone and BakingCompleted are posted by {@code StandaloneModelLoader}; the others are never posted. */
+/** Model loading and baking events. */
 public abstract class ModelEvent extends Event implements IModBusEvent {
 
     public static class RegisterLoaders extends ModelEvent {
 
-        public void register(net.minecraft.resources.Identifier id, Object loader) {
+        private final Map<Identifier, Object> loaders = new LinkedHashMap<>();
+
+        public void register(Identifier id, Object loader) {
+            loaders.put(id, loader);
+        }
+
+        public Map<Identifier, Object> loaders() {
+            return loaders;
         }
     }
 
@@ -31,7 +39,6 @@ public abstract class ModelEvent extends Event implements IModBusEvent {
         }
     }
 
-    /** Baked standalone models by key. */
     public static class StandaloneModels {
 
         private final Map<StandaloneModelKey<?>, Object> baked = new LinkedHashMap<>();

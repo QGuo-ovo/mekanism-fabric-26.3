@@ -5,25 +5,25 @@ import io.github.joelyeen.mekanismfabric.compat.transfer.item.ItemResource;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.world.entity.LivingEntity;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
- * Bridge used by {@code MekanismHooks#getCuriosInventory(LivingEntity)} to expose Trinket inventories when
- * Trinkets (or the Trinkets Updated fork) is loaded. Contains no Trinkets types in its signature so it can
- * be safely loaded and linked when Trinkets is absent.
+ * Safe entry point for exposing Trinkets inventories through Mekanism's item-handler bridge.
+ * This class references no Trinkets types in its constant-pool signatures, fields or method descriptors.
+ * Trinkets Updated's jar id is {@code trinkets_updated} (and it declares {@code provides: ["trinkets"]}); older builds
+ * use id {@code trinkets}, so both are accepted alongside a non-initializing class check for {@code TrinketsApi}.
  */
 public final class CuriosCompatBridge {
 
-    private static final boolean TRINKETS_LOADED = isTrinketsApiAvailable();
+    private static final Logger LOGGER = LoggerFactory.getLogger("mekanism/curios-bridge");
+    private static final boolean TRINKETS_LOADED = detectTrinkets();
+    private static volatile boolean linkFailureLogged;
 
     private CuriosCompatBridge() {
     }
 
-    /**
-     * A mod id alone is not enough: another mod could occupy the legacy {@code trinkets} id without shipping the
-     * pb4 Trinkets API, in which case calling into {@link TrinketsCuriosImpl} would fail with
-     * {@code NoClassDefFoundError}. Load (without initializing) the API class to make sure it is really there.
-     */
-    private static boolean isTrinketsApiAvailable() {
+    private static boolean detectTrinkets() {
         FabricLoader loader = FabricLoader.getInstance();
         if (!loader.isModLoaded("trinkets_updated") && !loader.isModLoaded("trinkets")) {
             return false;
@@ -31,7 +31,7 @@ public final class CuriosCompatBridge {
         try {
             Class.forName("eu.pb4.trinkets.api.TrinketsApi", false, CuriosCompatBridge.class.getClassLoader());
             return true;
-        } catch (ClassNotFoundException | LinkageError e) {
+        } catch (ClassNotFoundException | LinkageError ignored) {
             return false;
         }
     }
@@ -42,9 +42,17 @@ public final class CuriosCompatBridge {
 
     @Nullable
     public static ResourceHandler<ItemResource> getInventory(LivingEntity entity) {
-        if (TRINKETS_LOADED) {
-            return TrinketsCuriosImpl.getInventory(entity);
+        if (!TRINKETS_LOADED || entity == null) {
+            return null;
         }
-        return null;
+        try {
+            return TrinketsCuriosImpl.getInventory(entity);
+        } catch (LinkageError e) {
+            if (!linkFailureLogged) {
+                linkFailureLogged = true;
+                LOGGER.warn("Trinkets API linkage failed while querying trinket inventory", e);
+            }
+            return null;
+        }
     }
 }

@@ -1,34 +1,53 @@
 package io.github.joelyeen.mekanismfabric.compat.common.inject;
 
 import io.github.joelyeen.mekanismfabric.compat.common.ItemAbility;
+import io.github.joelyeen.mekanismfabric.compat.common.ItemAbilities;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.core.HolderLookup;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.InteractionResult;
 import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.item.ItemEntity;
-import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemInstance;
-import net.minecraft.world.item.context.UseOnContext;
-import net.minecraft.world.InteractionResult;
-import net.minecraft.world.level.Level;
-import net.minecraft.world.level.LevelReader;
-import net.minecraft.core.BlockPos;
-import net.minecraft.world.entity.Entity;
-import org.jspecify.annotations.Nullable;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.ShearsItem;
+import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.item.enchantment.Enchantment;
 import net.minecraft.world.item.enchantment.ItemEnchantments;
+import net.minecraft.world.item.equipment.Equippable;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.LevelReader;
+import org.jspecify.annotations.Nullable;
 
-/** Injected into {@code Item}. Items override this to say which abilities they have. */
+/** Extension hooks on {@code Item}. Items may override these to declare custom behavior. */
 public interface IItemExtension {
 
     default boolean canPerformAction(ItemInstance instance, ItemAbility action) {
+        if (instance instanceof ItemStack stack) {
+            if (stack.getItem() instanceof ShearsItem) {
+                return ItemAbilities.DEFAULT_SHEARS_ACTIONS.contains(action) || action.name().startsWith("shears_");
+            }
+            if (stack.is(Items.FLINT_AND_STEEL)) {
+                return action == ItemAbilities.FIRESTARTER_LIGHT || "firestarter_light".equals(action.name());
+            }
+            if (stack.get(DataComponents.BLOCK_TRANSFORMER) != null) {
+                String name = action.name();
+                if (name.startsWith("shovel_") || name.startsWith("axe_") || name.startsWith("hoe_")) {
+                    return true;
+                }
+            }
+        }
         return false;
     }
-
-    //Note: these defaults only make the overrides compile. The game calls them once the matching mixins are written (see docs/PORTING.md)
 
     default boolean canWalkOnPowderedSnow(ItemStack stack, LivingEntity wearer) {
         return stack.is(Items.LEATHER_BOOTS);
@@ -57,7 +76,6 @@ public interface IItemExtension {
         return false;
     }
 
-    /** Return null to continue with normal use handling. */
     @Nullable
     default InteractionResult onItemUseFirst(ItemStack stack, UseOnContext context) {
         return null;
@@ -74,17 +92,17 @@ public interface IItemExtension {
     }
 
     default boolean isPiglinCurrency(ItemStack stack) {
-        return false;
+        return stack.is(net.minecraft.tags.ItemTags.PIGLIN_LOVED);
     }
 
     default boolean canEquip(ItemStack stack, EquipmentSlot slot, LivingEntity entity) {
-        net.minecraft.world.item.equipment.Equippable equippable = stack.get(net.minecraft.core.component.DataComponents.EQUIPPABLE);
+        Equippable equippable = stack.get(DataComponents.EQUIPPABLE);
         return equippable != null && equippable.slot() == slot;
     }
 
     @Nullable
     default String getCreatorModId(HolderLookup.Provider registries, ItemStack stack) {
-        net.minecraft.resources.Identifier key = net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(stack.getItem());
+        Identifier key = BuiltInRegistries.ITEM.getKey(stack.getItem());
         return key == null ? null : key.getNamespace();
     }
 }

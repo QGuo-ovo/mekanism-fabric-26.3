@@ -1,5 +1,29 @@
 # Changelog
 
+## 未发布（v1.1.0 本地兼容层重写构建）— 2026-12-31
+
+> 版本号仍为 `1.1.0`（本地构建），未重发 GitHub `v1.1.0` tag 或 Release。
+
+### 兼容层重写
+
+- 将 `compat/` 下 370 个 NeoForge 兼容层源码全部重写为强类型 Fabric 原生实现，完整保留全部公开/保护/包可见类与成员签名（整包 519 个类经 `javap` 严格比对 0 差异）。
+
+### 修复
+
+- 改用 Fabric 原生配方同步（`RecipeSynchronization`）替代旧自定义 gzip JSON `RecipeSync` 包：服务端同步所有具备网络 `StreamCodec` 的配方序列化器（避免专用服未装 JEI 时仅同步 Mekanism 配方导致原版配方在客户端 JEI 中丢失），兼容登录、`/reload` 与重连。
+- 新增 `ClientRecipeSyncBridge`：监听 `ClientRecipeSynchronizedEvent` 在客户端主线程构建 `RecipeMap` 并派发 `RecipesReceivedEvent` 填充 `MekanismClient.clientRecipes()`；JEI 直接读取同一 Fabric 同步流。删除旧 `ClientRecipesReceivedMixin` 与未注册载荷导致的客户端启动崩溃隐患。
+- 修复喷气背包/鞘翅等玩家音效触发 `SubtitleOverlay` `ConcurrentModificationException` 崩溃：`SoundHandler`、`PlayerSound` 全面收敛到客户端主线程，`SoundManagerMainThreadMixin` 拦截非主线程 `play`/`playDelayed`/`queueTickingSound`/`stop`，`SoundEngineSubtitleGuardMixin` 兜底禁止非主线程刷新字幕。
+- 事件总线按 `IModBusEvent` 与 `MOD_BUS` 实例身份归属过滤，修复双总线错挂与重复派发；`SimpleEventBus` 支持继承的 `@SubscribeEvent` 方法并同类去重，监听器非致命异常记录后继续派发。
+- 修复网络载荷重复注册与跨端加载 `ClientPayloads` 崩溃、配置任务握手完成回调、配置同步包线程切换、菜单数据包边界与异常隔离、数据地图缓存替换/清理、断线/重进存档化学与标签绑定。
+- 修复物品/流体事务嵌套上下文无限递归与回滚回调、DeferredRegister 注册原子性、自定义方块/物品能力查询与缓存失效。
+- 补齐扩展生命周期触发点：方块实体 `onLoad`/`onChunkUnloaded`（`BlockEntityLifecycleMixin`）、实体 `onAddedToLevel`/`onRemovedFromLevel`（`PersistentEntitySectionManagerMixin` 与 `EntitySectionUnloadExtensionsMixin`），并去除非玩家无敌事件重复触发。
+- 适配 Trinkets 实际 mod id `trinkets_updated`（兼容 `trinkets`）并将 `eu.pb4.trinkets.*` 隔离在独立内部实现类中，CC: Tweaked 调用做模组存在性防护。
+
+### 验证
+
+- 核心、Generators、Tools 三模块干净离线构建通过；`tools/validate_project.py --jars` 与 `tools/fetch-libs.py --check` 通过。
+- 隔离专用服 + 隔离客户端（含 JEI 31.25、Trinkets Updated 与鞘翅支持）实测：服务端 0 配方/重载错误；粉碎机、基础粉碎工厂、基础能量立方方块实体创建及 NBT 读写正常；客户端同步 4152 条配方（原版 2042、Mekanism 系 2110），JEI 合成查找 1675 条含 `factory/basic/crushing`、`energy_cube/basic` 与 255 条粉碎配方；联机中执行 `/reload` 后配方检查再次全部通过；10 秒 8 线程跨线程音效压测无崩溃、无 `ConcurrentModificationException`、无 Mixin 应用失败。
+
 ## v1.1.0 — 2026-12-27
 
 ### 修复

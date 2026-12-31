@@ -3,7 +3,7 @@ package io.github.joelyeen.mekanismfabric.compat.client.submit;
 import net.minecraft.client.renderer.feature.submit.SubmitNode;
 import net.minecraft.resources.Identifier;
 
-/** Phases of the level renderer where custom geometry may be submitted. Mapped to Fabric SubmitRenderPhases by SpecialSubmits. */
+/** Standard render phase keys mapped by {@code SpecialSubmits} onto Fabric submit phases. */
 public final class RenderPhaseKeys {
 
     public static final RenderPhaseKey<SubmitNode> AFTER_TERRAIN = key("after_terrain");

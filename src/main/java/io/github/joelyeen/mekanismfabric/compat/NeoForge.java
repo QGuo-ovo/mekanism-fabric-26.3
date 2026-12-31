@@ -1,11 +1,12 @@
 package io.github.joelyeen.mekanismfabric.compat;
 
+import io.github.joelyeen.mekanismfabric.compat.bus.Event;
 import io.github.joelyeen.mekanismfabric.compat.bus.IEventBus;
 import io.github.joelyeen.mekanismfabric.compat.bus.SimpleEventBus;
 
 /**
- * Stand-in for {@code net.neoforged.neoforge.common.NeoForge}. Holds the global "game" event bus.
- * Fabric callbacks will be bridged onto this bus as the corresponding events are ported.
+ * Holder of the global NeoForge-style game event bus.
+ * Use {@code CompatBootstrap.MOD_BUS} for mod lifecycle / registration bus events.
  */
 public final class NeoForge {
 
@@ -14,8 +15,8 @@ public final class NeoForge {
     private NeoForge() {
     }
 
-    /** Whether the game bus has any listener for the given concrete event class. Cheap (cached), meant for hot call sites. */
-    public static boolean hasListeners(Class<? extends io.github.joelyeen.mekanismfabric.compat.bus.Event> eventClass) {
-        return ((SimpleEventBus) EVENT_BUS).hasListeners(eventClass);
+    /** Cached, allocation-free check for hot call sites that want to skip constructing an event nobody subscribes to. */
+    public static boolean hasListeners(Class<? extends Event> eventClass) {
+        return !(EVENT_BUS instanceof SimpleEventBus bus) || bus.hasListeners(eventClass);
     }
 }

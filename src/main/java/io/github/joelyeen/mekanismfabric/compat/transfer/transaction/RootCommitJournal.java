@@ -2,15 +2,13 @@ package io.github.joelyeen.mekanismfabric.compat.transfer.transaction;
 
 import java.util.Objects;
 
-/**
- * Runs an action once the root transaction commits. If the transaction chain is aborted, the action never runs.
- */
+/** Runs an action once the outermost transaction commits. Never runs if any enclosing transaction aborts. */
 public class RootCommitJournal extends SnapshotJournal<Boolean> {
 
     private final Runnable action;
 
     public RootCommitJournal(Runnable action) {
-        this.action = Objects.requireNonNull(action);
+        this.action = Objects.requireNonNull(action, "action");
     }
 
     @Override

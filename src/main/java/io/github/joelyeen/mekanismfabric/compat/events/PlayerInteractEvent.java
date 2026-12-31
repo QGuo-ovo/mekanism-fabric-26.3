@@ -39,11 +39,6 @@ public abstract class PlayerInteractEvent extends PlayerEvent {
         return level;
     }
 
-    /**
-     * Fired from {@code UseBlockCallback}, before vanilla handles the interaction. {@link #setUseBlock(TriState)} with {@link TriState#TRUE}
-     * forces the block to be used even if the player is sneaking with an item; {@link #setUseItem(TriState)} with {@link TriState#FALSE}
-     * stops the held item from being used afterwards.
-     */
     public static class RightClickBlock extends PlayerInteractEvent implements ICancellableEvent {
 
         private final BlockHitResult hitVec;

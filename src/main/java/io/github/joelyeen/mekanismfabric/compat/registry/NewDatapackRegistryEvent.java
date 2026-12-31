@@ -2,11 +2,14 @@ package io.github.joelyeen.mekanismfabric.compat.registry;
 
 import com.mojang.serialization.Codec;
 import io.github.joelyeen.mekanismfabric.compat.bus.Event;
+import java.util.Objects;
+import java.util.function.Consumer;
+import net.fabricmc.fabric.api.event.registry.DynamicRegistries;
 import net.minecraft.core.Registry;
 import net.minecraft.resources.ResourceKey;
 
 /**
- * Forwards datapack registry registrations to Fabric's {@code DynamicRegistries}.
+ * Registers datapack (dynamic) registries with Fabric's {@link DynamicRegistries} so vanilla's datapack loader and network sync handle them.
  */
 public class NewDatapackRegistryEvent extends Event {
 
@@ -15,15 +18,14 @@ public class NewDatapackRegistryEvent extends Event {
     }
 
     public <T> void worldRegistry(ResourceKey<? extends Registry<T>> key, Codec<T> codec, Codec<T> networkCodec) {
-        net.fabricmc.fabric.api.event.registry.DynamicRegistries.registerSynced(key, codec, networkCodec);
+        DynamicRegistries.registerSynced(key, codec, networkCodec);
     }
 
-    /** Builder form used by {@code DatapackDeferredRegister}. The configurator is applied to a throwaway builder, see {@link RegistryBuilder}. */
     public static final class WorldRegistryBuilder<T> {
         private ResourceKey<? extends Registry<T>> key;
         private Codec<T> codec;
         private Codec<T> networkCodec;
-        private java.util.function.Consumer<RegistryBuilder<T>> configurator = builder -> {
+        private Consumer<RegistryBuilder<T>> configurator = builder -> {
         };
 
         public WorldRegistryBuilder<T> key(ResourceKey<? extends Registry<T>> key) {
@@ -41,15 +43,17 @@ public class NewDatapackRegistryEvent extends Event {
             return this;
         }
 
-        public WorldRegistryBuilder<T> configurator(java.util.function.Consumer<RegistryBuilder<T>> configurator) {
+        public WorldRegistryBuilder<T> configurator(Consumer<RegistryBuilder<T>> configurator) {
             this.configurator = configurator;
             return this;
         }
     }
 
-    public <T> void worldRegistry(java.util.function.Consumer<WorldRegistryBuilder<T>> consumer) {
+    public <T> void worldRegistry(Consumer<WorldRegistryBuilder<T>> consumer) {
         WorldRegistryBuilder<T> builder = new WorldRegistryBuilder<>();
         consumer.accept(builder);
+        Objects.requireNonNull(builder.key, "Datapack registry key is required");
+        Objects.requireNonNull(builder.codec, "Datapack registry codec is required");
         RegistryBuilder<T> options = new RegistryBuilder<>(builder.key);
         builder.configurator.accept(options);
         DatapackRegistryOptions.record(builder.key, options);
@@ -61,10 +65,10 @@ public class NewDatapackRegistryEvent extends Event {
     }
 
     public <T> void dataPackRegistry(ResourceKey<? extends Registry<T>> key, Codec<T> codec) {
-        net.fabricmc.fabric.api.event.registry.DynamicRegistries.register(key, codec);
+        DynamicRegistries.register(key, codec);
     }
 
     public <T> void dataPackRegistry(ResourceKey<? extends Registry<T>> key, Codec<T> codec, Codec<T> networkCodec) {
-        net.fabricmc.fabric.api.event.registry.DynamicRegistries.registerSynced(key, codec, networkCodec);
+        DynamicRegistries.registerSynced(key, codec, networkCodec);
     }
 }

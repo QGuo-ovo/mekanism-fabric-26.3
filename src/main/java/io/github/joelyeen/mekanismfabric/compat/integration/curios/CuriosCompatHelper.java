@@ -9,9 +9,9 @@ import io.github.joelyeen.mekanismfabric.compat.transfer.access.ItemAccess;
 import org.jspecify.annotations.Nullable;
 
 /**
- * ServiceLoader entry point for {@link ICuriosHelper} backed by Trinkets. Kept free of any Trinkets classes in its
- * signatures and fields; all Trinkets API calls are isolated in {@link TrinketsCuriosImpl} which is only referenced
- * after checking that the Trinkets mod is loaded.
+ * {@link ICuriosHelper} service provider backed by the Trinkets API (ServiceLoader-loaded on both client and server).
+ * Kept completely free of Trinkets types in its own descriptors and delegates only after {@link CuriosCompatBridge#isTrinketsLoaded()}
+ * returns true, so loading or invoking it when Trinkets is absent never resolves Trinkets classes.
  */
 public class CuriosCompatHelper implements ICuriosHelper {
 
@@ -20,26 +20,38 @@ public class CuriosCompatHelper implements ICuriosHelper {
 
     @Override
     public Optional<CuriosSlotTarget> findFirstCurioSlotTarget(LivingEntity entity, Predicate<ItemStack> filter) {
-        if (CuriosCompatBridge.isTrinketsLoaded()) {
-            return TrinketsCuriosImpl.findFirstCurioSlotTarget(entity, filter);
+        if (!CuriosCompatBridge.isTrinketsLoaded() || entity == null || filter == null) {
+            return Optional.empty();
         }
-        return Optional.empty();
+        try {
+            return TrinketsCuriosImpl.findFirstCurioSlotTarget(entity, filter);
+        } catch (LinkageError e) {
+            return Optional.empty();
+        }
     }
 
     @Nullable
     @Override
     public ItemAccess findFirstCurio(LivingEntity entity, Predicate<ItemAccess> filter) {
-        if (CuriosCompatBridge.isTrinketsLoaded()) {
-            return TrinketsCuriosImpl.findFirstCurio(entity, filter);
+        if (!CuriosCompatBridge.isTrinketsLoaded() || entity == null || filter == null) {
+            return null;
         }
-        return null;
+        try {
+            return TrinketsCuriosImpl.findFirstCurio(entity, filter);
+        } catch (LinkageError e) {
+            return null;
+        }
     }
 
     @Override
     public ItemStack getCurioStack(LivingEntity entity, String slotType, int slot) {
-        if (CuriosCompatBridge.isTrinketsLoaded()) {
-            return TrinketsCuriosImpl.getCurioStack(entity, slotType, slot);
+        if (!CuriosCompatBridge.isTrinketsLoaded() || entity == null || slotType == null) {
+            return ItemStack.EMPTY;
         }
-        return ItemStack.EMPTY;
+        try {
+            return TrinketsCuriosImpl.getCurioStack(entity, slotType, slot);
+        } catch (LinkageError e) {
+            return ItemStack.EMPTY;
+        }
     }
 }

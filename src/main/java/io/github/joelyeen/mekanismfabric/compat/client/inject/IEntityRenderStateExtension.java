@@ -1,9 +1,11 @@
 package io.github.joelyeen.mekanismfabric.compat.client.inject;
 
+import java.util.Collections;
+import java.util.Map;
 import net.minecraft.util.context.ContextKey;
 import org.jspecify.annotations.Nullable;
 
-/** Mimics NeoForge's per-render-state data storage and model part visibility overrides. */
+/** Per-render-state extension data and model part visibility overrides. */
 public interface IEntityRenderStateExtension {
 
     <T> void setRenderData(ContextKey<T> key, @Nullable T value);
@@ -12,13 +14,12 @@ public interface IEntityRenderStateExtension {
 
     default <T> T getRenderDataOrDefault(ContextKey<T> key, T fallback) {
         T value = getRenderData(key);
-        return value == null ? fallback : value;
+        return value != null ? value : fallback;
     }
 
-    /** Records that a named model part should be hidden/shown; applied by ModelPartVisibilityMixin when the model is drawn. */
     void overrideModelPartVisibility(String part, boolean visible);
 
-    default java.util.Map<String, Boolean> getModelPartVisibilityOverrides() {
-        return java.util.Map.of();
+    default Map<String, Boolean> getModelPartVisibilityOverrides() {
+        return Collections.emptyMap();
     }
 }

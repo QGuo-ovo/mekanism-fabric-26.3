@@ -2,13 +2,11 @@ package io.github.joelyeen.mekanismfabric.compat.transfer.resource;
 
 import java.util.Objects;
 
-/**
- * A resource together with an amount.
- */
+/** A resource paired with a non-negative amount. */
 public record ResourceStack<T extends Resource>(T resource, int amount) {
 
     public ResourceStack {
-        Objects.requireNonNull(resource);
+        Objects.requireNonNull(resource, "resource");
         if (amount < 0) {
             throw new IllegalArgumentException("Amount must be non-negative: " + amount);
         }

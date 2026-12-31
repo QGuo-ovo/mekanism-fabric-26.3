@@ -1,5 +1,6 @@
 package io.github.joelyeen.mekanismfabric.compat.transfer.access;
 
+import io.github.joelyeen.mekanismfabric.compat.transfer.TransferPreconditions;
 import io.github.joelyeen.mekanismfabric.compat.transfer.item.ItemResource;
 import io.github.joelyeen.mekanismfabric.compat.transfer.transaction.Transaction;
 import io.github.joelyeen.mekanismfabric.compat.transfer.transaction.TransactionContext;
@@ -7,7 +8,7 @@ import net.minecraft.world.Containers;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 
-/** See {@link ItemAccess#forPlayerInteraction}. */
+/** Item access for the stack in a player's hand, handling creative infinite materials and overflow to inventory. */
 final class PlayerInteractionItemAccess extends ContainerSlotItemAccess {
 
     private final Player player;
@@ -23,8 +24,10 @@ final class PlayerInteractionItemAccess extends ContainerSlotItemAccess {
 
     @Override
     public int extract(ItemResource resource, int amount, TransactionContext transaction) {
+        if (amount <= 0 || resource.isEmpty()) {
+            return 0;
+        }
         if (infinite()) {
-            //Creative players do not use up items, but still report what could be taken
             ItemStack current = stack();
             return current.isEmpty() || !resource.matches(current) ? 0 : Math.min(amount, current.getCount());
         }
@@ -33,6 +36,7 @@ final class PlayerInteractionItemAccess extends ContainerSlotItemAccess {
 
     @Override
     public int exchange(ItemResource newResource, int amount, TransactionContext transaction) {
+        TransferPreconditions.checkNonNegative(amount);
         ItemResource current = getResource();
         if (amount <= 0 || current.isEmpty()) {
             return 0;
@@ -44,18 +48,19 @@ final class PlayerInteractionItemAccess extends ContainerSlotItemAccess {
                 return exchanged;
             }
         }
-        //Only part of the stack is exchanged (or the player is in creative): the replacements go to the inventory instead
+        //Partial exchange or creative player: replacements go into the inventory (or are dropped) once the outer tx commits
         try (Transaction nested = Transaction.open(transaction)) {
             int taken = infinite ? Math.min(amount, getAmount()) : extract(current, amount, nested);
-            if (taken != amount && !infinite || taken == 0) {
+            if ((taken != amount && !infinite) || taken == 0) {
                 return 0;
             }
             if (!newResource.isEmpty()) {
                 ItemStack replacement = newResource.toStack(taken);
                 nested.addOuterCloseCallback(result -> {
-                    if (result.wasCommitted() && !player.getInventory().add(replacement)) {
-                        if (!player.level().isClientSide()) {
-                            Containers.dropItemStack(player.level(), player.getX(), player.getY(), player.getZ(), replacement);
+                    if (result.wasCommitted()) {
+                        ItemStack toGive = replacement.copy();
+                        if (!player.getInventory().add(toGive) && !player.level().isClientSide()) {
+                            Containers.dropItemStack(player.level(), player.getX(), player.getY(), player.getZ(), toGive);
                         }
                     }
                 });

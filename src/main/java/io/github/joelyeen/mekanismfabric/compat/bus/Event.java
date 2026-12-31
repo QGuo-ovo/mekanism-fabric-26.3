@@ -1,10 +1,13 @@
 package io.github.joelyeen.mekanismfabric.compat.bus;
 
 /**
- * Base class for events posted on a compat {@link IEventBus}. Mirrors the NeoForge {@code Event} base class.
- * Cancellation state lives here, but is only exposed through {@link ICancellableEvent}.
+ * Root type of every event dispatched on an {@link IEventBus}.
+ * Cancellation state is stored here and exposed through {@link ICancellableEvent}.
  */
 public abstract class Event {
 
     boolean canceled;
+
+    public Event() {
+    }
 }

@@ -4,7 +4,7 @@ import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 
-/** Injected into {@code MenuProvider}. */
+/** Extension methods on {@code MenuProvider}. */
 public interface IMenuProviderExtension {
 
     default boolean shouldTriggerClientSideContainerClosingOnOpen() {

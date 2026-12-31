@@ -11,14 +11,17 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.level.ItemLike;
 
-/** An item {@link Ingredient} paired with a required count. */
+/** Item {@link Ingredient} paired with a positive required stack count. */
 public record SizedIngredient(Ingredient ingredient, int count) {
 
     public static final Codec<SizedIngredient> NESTED_CODEC = RecordCodecBuilder.create(instance -> instance.group(
           Ingredient.CODEC.fieldOf("ingredient").forGetter(SizedIngredient::ingredient),
           ExtraCodecs.POSITIVE_INT.optionalFieldOf("count", 1).forGetter(SizedIngredient::count)
     ).apply(instance, SizedIngredient::new));
-    public static final Codec<SizedIngredient> CODEC = NESTED_CODEC;
+
+    public static final Codec<SizedIngredient> CODEC = Codec.withAlternative(NESTED_CODEC,
+          Ingredient.CODEC.xmap(ingredient -> new SizedIngredient(ingredient, 1), SizedIngredient::ingredient));
+
     public static final StreamCodec<RegistryFriendlyByteBuf, SizedIngredient> STREAM_CODEC = StreamCodec.composite(
           Ingredient.CONTENTS_STREAM_CODEC, SizedIngredient::ingredient,
           ByteBufCodecs.VAR_INT, SizedIngredient::count,
@@ -26,8 +29,9 @@ public record SizedIngredient(Ingredient ingredient, int count) {
 
     public SizedIngredient {
         if (count <= 0) {
-            throw new IllegalArgumentException("Count must be positive");
+            throw new IllegalArgumentException("Count must be positive: " + count);
         }
+        ingredient = java.util.Objects.requireNonNull(ingredient, "ingredient");
     }
 
     public static SizedIngredient of(ItemLike item, int count) {
@@ -35,7 +39,7 @@ public record SizedIngredient(Ingredient ingredient, int count) {
     }
 
     public boolean test(ItemStack stack) {
-        return ingredient.test(stack) && stack.getCount() >= count;
+        return stack != null && !stack.isEmpty() && ingredient.test(stack) && stack.getCount() >= count;
     }
 
     public List<ItemStack> getItems() {

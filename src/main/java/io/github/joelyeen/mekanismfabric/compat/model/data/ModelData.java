@@ -4,7 +4,7 @@ import java.util.IdentityHashMap;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
 
-/** Extra render data supplied by a block entity. Nothing consumes it on Fabric yet (client work is still open). */
+/** Immutable identity-keyed render data attached to a block entity model. */
 public final class ModelData {
 
     public static final ModelData EMPTY = new ModelData(Map.of());
@@ -43,13 +43,16 @@ public final class ModelData {
 
         private final Map<ModelProperty<?>, Object> properties = new IdentityHashMap<>();
 
+        public Builder() {
+        }
+
         public <T> Builder with(ModelProperty<T> property, @Nullable T value) {
             properties.put(property, value);
             return this;
         }
 
         public ModelData build() {
-            return new ModelData(new IdentityHashMap<>(properties));
+            return properties.isEmpty() ? EMPTY : new ModelData(new IdentityHashMap<>(properties));
         }
     }
 }

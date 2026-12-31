@@ -1,8 +1,8 @@
 package io.github.joelyeen.mekanismfabric.compat.client.event;
 
+import com.mojang.serialization.MapCodec;
 import io.github.joelyeen.mekanismfabric.compat.bus.Event;
 import io.github.joelyeen.mekanismfabric.compat.bus.IModBusEvent;
-import com.mojang.serialization.MapCodec;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.client.color.block.BlockTintSource;
@@ -15,6 +15,10 @@ public abstract class RegisterColorHandlersEvent extends Event implements IModBu
     public static class BlockTintSources extends RegisterColorHandlersEvent {
 
         public record Entry(List<BlockTintSource> sources, Block[] blocks) {
+            public Entry {
+                sources = List.copyOf(sources);
+                blocks = blocks.clone();
+            }
         }
 
         private final List<Entry> entries = new ArrayList<>();

@@ -2,11 +2,13 @@ package io.github.joelyeen.mekanismfabric.compat.client.event;
 
 import io.github.joelyeen.mekanismfabric.compat.bus.Event;
 import io.github.joelyeen.mekanismfabric.compat.bus.IModBusEvent;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.PreparableReloadListener;
 
+/** Collects client resource reload listeners registered on the mod bus. */
 public class AddClientReloadListenersEvent extends Event implements IModBusEvent {
 
     private final Map<Identifier, PreparableReloadListener> listeners = new LinkedHashMap<>();
@@ -16,6 +18,6 @@ public class AddClientReloadListenersEvent extends Event implements IModBusEvent
     }
 
     public Map<Identifier, PreparableReloadListener> listeners() {
-        return listeners;
+        return Collections.unmodifiableMap(listeners);
     }
 }

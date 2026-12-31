@@ -2,7 +2,7 @@ package io.github.joelyeen.mekanismfabric.compat.entity;
 
 import net.minecraft.world.entity.Entity;
 
-/** A piece of a multipart entity. */
+/** Base class for sub-parts of a multipart entity. */
 public abstract class PartEntity<T extends Entity> extends Entity {
 
     private final T parent;

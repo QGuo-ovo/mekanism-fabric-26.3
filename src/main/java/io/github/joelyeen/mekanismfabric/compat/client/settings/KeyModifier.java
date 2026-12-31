@@ -2,6 +2,7 @@ package io.github.joelyeen.mekanismfabric.compat.client.settings;
 
 import com.mojang.blaze3d.platform.InputConstants;
 
+/** Modifier key required by a key binding. */
 public enum KeyModifier {
     CONTROL(InputConstants.KEY_LCONTROL, InputConstants.KEY_RCONTROL),
     SHIFT(InputConstants.KEY_LSHIFT, InputConstants.KEY_RSHIFT),
@@ -16,24 +17,17 @@ public enum KeyModifier {
         this.right = right;
     }
 
-    /** True if this modifier is the one that is held down (or if there is no modifier). */
     public boolean isActive(IKeyConflictContext context) {
-        if (this == NONE) {
-            return true;
-        }
-        return InputConstants.isKeyDown(left) || InputConstants.isKeyDown(right);
+        return this == NONE || InputConstants.isKeyDown(left) || InputConstants.isKeyDown(right);
     }
 
     public static boolean isKeyCodeModifier(InputConstants.Key key) {
-        if (key.getType() != InputConstants.Type.KEYBOARD) {
+        if (key == null || key.getType() != InputConstants.Type.KEYBOARD) {
             return false;
         }
-        int value = key.getValue();
-        for (KeyModifier modifier : values()) {
-            if (modifier != NONE && (modifier.left == value || modifier.right == value)) {
-                return true;
-            }
-        }
-        return false;
+        int code = key.getValue();
+        return code == CONTROL.left || code == CONTROL.right
+              || code == SHIFT.left || code == SHIFT.right
+              || code == ALT.left || code == ALT.right;
     }
 }

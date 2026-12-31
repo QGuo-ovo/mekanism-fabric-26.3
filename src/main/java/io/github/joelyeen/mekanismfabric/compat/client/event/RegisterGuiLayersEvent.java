@@ -6,13 +6,17 @@ import io.github.joelyeen.mekanismfabric.compat.client.gui.GuiLayer;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.resources.Identifier;
-import org.jspecify.annotations.Nullable;
 
 public class RegisterGuiLayersEvent extends Event implements IModBusEvent {
 
-    public enum Position {BELOW_ALL, ABOVE_ALL, BELOW, ABOVE}
+    public enum Position {
+        BELOW_ALL,
+        ABOVE_ALL,
+        BELOW,
+        ABOVE
+    }
 
-    public record Entry(Position position, @Nullable Identifier other, Identifier id, GuiLayer layer) {
+    public record Entry(Position position, Identifier other, Identifier id, GuiLayer layer) {
     }
 
     private final List<Entry> entries = new ArrayList<>();

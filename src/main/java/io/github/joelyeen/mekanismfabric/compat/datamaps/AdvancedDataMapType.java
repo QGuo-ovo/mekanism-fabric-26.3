@@ -6,7 +6,7 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import org.jspecify.annotations.Nullable;
 
-/** A data map that supports merging values from several data packs and removing values. */
+/** A data map that supports merging values from several data packs and removing partial values. */
 public class AdvancedDataMapType<R, T, VR extends DataMapValueRemover<R, T>> extends DataMapType<R, T> {
 
     private final DataMapValueMerger<R, T> merger;

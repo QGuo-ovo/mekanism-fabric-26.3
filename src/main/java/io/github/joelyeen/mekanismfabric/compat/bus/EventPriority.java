@@ -1,7 +1,7 @@
 package io.github.joelyeen.mekanismfabric.compat.bus;
 
 /**
- * Listener priority. Listeners with {@link #HIGHEST} run first.
+ * Dispatch order of event listeners: {@link #HIGHEST} runs first and {@link #LOWEST} runs last.
  */
 public enum EventPriority {
     HIGHEST,

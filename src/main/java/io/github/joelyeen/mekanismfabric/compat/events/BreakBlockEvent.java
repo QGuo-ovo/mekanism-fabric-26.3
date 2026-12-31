@@ -7,7 +7,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.LevelAccessor;
 import net.minecraft.world.level.block.state.BlockState;
 
-/** Fired before a player breaks a block. Cancelling stops the block from being broken. */
+/** Fired before a block is broken; cancelling prevents the break. */
 public class BreakBlockEvent extends Event implements ICancellableEvent {
 
     private final LevelAccessor level;

@@ -8,9 +8,7 @@ import io.github.joelyeen.mekanismfabric.compat.transfer.item.ItemResource;
 import net.minecraft.core.Direction;
 import net.minecraft.resources.Identifier;
 
-/**
- * Stand-in for NeoForge's built-in capabilities. The names match NeoForge's so queries stay the same shape.
- */
+/** Built-in capability identifiers matching NeoForge's well-known names and handler shapes. */
 public final class Capabilities {
 
     private Capabilities() {

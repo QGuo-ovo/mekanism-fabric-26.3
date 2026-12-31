@@ -2,9 +2,7 @@ package io.github.joelyeen.mekanismfabric.compat.transfer;
 
 import io.github.joelyeen.mekanismfabric.compat.transfer.resource.Resource;
 
-/**
- * Argument checks shared by resource handler implementations.
- */
+/** Shared argument validation for transfer operations. */
 public final class TransferPreconditions {
 
     private TransferPreconditions() {

@@ -2,33 +2,42 @@ package io.github.joelyeen.mekanismfabric.compat.crafting;
 
 import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
-import io.github.joelyeen.mekanismfabric.compat.NeoForge;
+import java.util.Arrays;
 import java.util.List;
 import java.util.stream.Stream;
 import net.fabricmc.fabric.api.recipe.v1.ingredient.CustomIngredient;
 import net.fabricmc.fabric.api.recipe.v1.ingredient.CustomIngredientSerializer;
+import net.fabricmc.fabric.api.recipe.v1.ingredient.FabricIngredient;
 import net.minecraft.core.Holder;
 import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.Ingredient;
 
-/** Matches if any child ingredient matches. */
+/** Logical OR ingredient: matches when any child ingredient matches the stack. */
 public record CompoundIngredient(List<Ingredient> children) implements CustomIngredient {
 
     public static final Serializer SERIALIZER = new Serializer();
+
+    public CompoundIngredient {
+        children = List.copyOf(children);
+    }
 
     public static Ingredient of(Ingredient... children) {
         if (children.length == 1) {
             return children[0];
         }
-        return new CompoundIngredient(List.of(children)).toVanilla();
+        return new CompoundIngredient(Arrays.asList(children)).toVanilla();
     }
 
     @Override
     public boolean test(ItemStack stack) {
+        if (stack.isEmpty()) {
+            return false;
+        }
         for (Ingredient child : children) {
             if (child.test(stack)) {
                 return true;
@@ -44,7 +53,12 @@ public record CompoundIngredient(List<Ingredient> children) implements CustomIng
 
     @Override
     public boolean requiresTesting() {
-        return children.stream().anyMatch(child -> !child.isSimple());
+        for (Ingredient child : children) {
+            if (((FabricIngredient) (Object) child).requiresTesting()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     @Override
@@ -59,7 +73,7 @@ public record CompoundIngredient(List<Ingredient> children) implements CustomIng
               Ingredient.CODEC.listOf().fieldOf("children").forGetter(CompoundIngredient::children)
         ).apply(instance, CompoundIngredient::new));
         private static final StreamCodec<RegistryFriendlyByteBuf, CompoundIngredient> STREAM_CODEC =
-              Ingredient.CONTENTS_STREAM_CODEC.apply(net.minecraft.network.codec.ByteBufCodecs.list()).map(CompoundIngredient::new, CompoundIngredient::children);
+              Ingredient.CONTENTS_STREAM_CODEC.apply(ByteBufCodecs.list()).map(CompoundIngredient::new, CompoundIngredient::children);
 
         @Override
         public Identifier getIdentifier() {

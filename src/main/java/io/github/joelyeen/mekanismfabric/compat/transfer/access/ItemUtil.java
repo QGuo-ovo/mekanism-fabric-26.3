@@ -9,8 +9,10 @@ public final class ItemUtil {
     private ItemUtil() {
     }
 
-    /** {@return a copy of the contents of the given index as a stack} */
+    /** {@return a copy of the stack stored at the given index of the handler, or {@link ItemStack#EMPTY}} */
     public static ItemStack getStack(ResourceHandler<ItemResource> handler, int index) {
-        return handler.getResource(index).toStack(handler.getAmountAsInt(index));
+        ItemResource resource = handler.getResource(index);
+        int amount = handler.getAmountAsInt(index);
+        return resource.isEmpty() || amount <= 0 ? ItemStack.EMPTY : resource.toStack(amount);
     }
 }

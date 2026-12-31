@@ -1,10 +1,16 @@
 package io.github.joelyeen.mekanismfabric.compat.client.model;
 
+import java.util.Objects;
 import com.mojang.math.Transformation;
 import net.minecraft.client.renderer.block.dispatch.ModelState;
 
-/** Combination of two model states, as NeoForge's ComposedModelState. */
+/** Model state combining another model state with an extra transformation. */
 public record ComposedModelState(ModelState first, Transformation extra) implements ModelState {
+
+    public ComposedModelState {
+        Objects.requireNonNull(first, "first");
+        Objects.requireNonNull(extra, "extra");
+    }
 
     @Override
     public Transformation transformation() {

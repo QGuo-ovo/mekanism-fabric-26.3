@@ -1,6 +1,7 @@
 package io.github.joelyeen.mekanismfabric.mixin;
 
 import io.github.joelyeen.mekanismfabric.compat.NeoForge;
+import io.github.joelyeen.mekanismfabric.compat.common.inject.IEntityExtension;
 import io.github.joelyeen.mekanismfabric.compat.events.EntityJoinLevelEvent;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.entity.EntityAccess;
@@ -18,6 +19,13 @@ public abstract class PersistentEntitySectionManagerMixin {
     private void mekanism$entityJoin(EntityAccess entityAccess, boolean worldGenSpawned, CallbackInfoReturnable<Boolean> cir) {
         if (entityAccess instanceof Entity entity && NeoForge.EVENT_BUS.post(new EntityJoinLevelEvent(entity, entity.level(), false)).isCanceled()) {
             cir.setReturnValue(false);
+        }
+    }
+
+    @Inject(method = "addEntity(Lnet/minecraft/world/level/entity/EntityAccess;Z)Z", at = @At("RETURN"))
+    private void mekanism$onAddedToLevel(EntityAccess entityAccess, boolean worldGenSpawned, CallbackInfoReturnable<Boolean> cir) {
+        if (cir.getReturnValueZ() && entityAccess instanceof Entity entity) {
+            ((IEntityExtension) entity).onAddedToLevel();
         }
     }
 }

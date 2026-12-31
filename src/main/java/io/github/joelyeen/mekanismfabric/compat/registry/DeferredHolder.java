@@ -1,6 +1,7 @@
 package io.github.joelyeen.mekanismfabric.compat.registry;
 
 import com.mojang.datafixers.util.Either;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
@@ -9,34 +10,33 @@ import net.minecraft.core.Holder;
 import net.minecraft.core.HolderOwner;
 import net.minecraft.core.Registry;
 import net.minecraft.core.component.DataComponentMap;
-import net.minecraft.tags.TagKey;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.tags.TagKey;
+import org.jspecify.annotations.Nullable;
 
 /**
- * Lazy reference to a registry entry that is registered later. Mirrors NeoForge's {@code DeferredHolder}.
- * <p>
- * Vanilla's {@link Holder} is sealed; {@code mekanism.accesswidener} marks it {@code extendable}, which lifts that, so this class
- * can be used wherever a {@code Holder} is expected. {@link #holder()} gives the registry's real holder once registered.
+ * Lazy reference to a registry entry that is registered later. Once the target entry is registered this resolves to the
+ * registry's own vanilla {@link Holder.Reference} and delegates every {@link Holder} query to it, so tag membership,
+ * components and serialization behave identically to a vanilla reference.
  */
 public class DeferredHolder<R, T extends R> implements Supplier<T>, Holder<R> {
 
-    /** Creates a holder for the entry with the given id in the given registry. */
+    private final ResourceKey<R> key;
+    private volatile @Nullable T value;
+    private volatile Holder.Reference<R> reference;
+
     public static <R, T extends R> DeferredHolder<R, T> create(ResourceKey<? extends Registry<R>> registryKey, Identifier id) {
         return new DeferredHolder<>(ResourceKey.create(registryKey, id));
     }
 
-    /** Creates a holder for the entry with the given key. */
     public static <R, T extends R> DeferredHolder<R, T> create(ResourceKey<R> key) {
         return new DeferredHolder<>(key);
     }
 
-    private final ResourceKey<R> key;
-    private T value;
-
     public DeferredHolder(ResourceKey<R> key) {
-        this.key = key;
+        this.key = Objects.requireNonNull(key, "key");
     }
 
     public ResourceKey<R> getKey() {
@@ -51,10 +51,55 @@ public class DeferredHolder<R, T extends R> implements Supplier<T>, Holder<R> {
         return key.identifier();
     }
 
+    /**
+     * {@return the real vanilla reference holder for this entry from its registry}
+     */
+    @SuppressWarnings("unchecked")
+    public Holder.Reference<R> asHolder() {
+        Holder.Reference<R> cached = reference;
+        if (cached != null && cached.isBound()) {
+            return cached;
+        }
+        Registry<R> registry = registry();
+        if (registry == null) {
+            throw new IllegalStateException("Registry not found for " + key);
+        }
+        Optional<Holder.Reference<R>> found = registry.get(key);
+        if (found.isPresent()) {
+            Holder.Reference<R> ref = found.get();
+            reference = ref;
+            value = (T) ref.value();
+            return ref;
+        }
+        throw new IllegalStateException("Trying to access unbound holder: " + key + " in registry " + key.registry());
+    }
+
+    public Holder<R> holder() {
+        return asHolder();
+    }
+
+    /**
+     * Replaces a deferred holder with the registry's real reference holder so vanilla holders/codecs never see a deferred wrapper.
+     */
+    @SuppressWarnings("unchecked")
+    public static <T> Holder<T> registryHolder(Holder<T> holder) {
+        if (holder instanceof DeferredHolder<?, ?> deferred) {
+            return (Holder<T>) deferred.asHolder();
+        }
+        return holder;
+    }
+
     @Override
+    @SuppressWarnings("unchecked")
     public T get() {
-        T cached = value;
-        return cached == null ? resolve() : cached;
+        T current = value;
+        if (current != null) {
+            return current;
+        }
+        Holder.Reference<R> ref = asHolder();
+        T resolved = (T) ref.value();
+        value = resolved;
+        return resolved;
     }
 
     @Override
@@ -64,11 +109,12 @@ public class DeferredHolder<R, T extends R> implements Supplier<T>, Holder<R> {
 
     @Override
     public boolean isBound() {
-        if (value != null) {
+        Holder.Reference<R> ref = reference;
+        if (ref != null && ref.isBound()) {
             return true;
         }
         Registry<R> registry = registry();
-        return registry != null && registry.getValue(key) != null;
+        return registry != null && registry.get(key).isPresent();
     }
 
     @Override
@@ -88,7 +134,7 @@ public class DeferredHolder<R, T extends R> implements Supplier<T>, Holder<R> {
 
     @Override
     public boolean is(TagKey<R> tag) {
-        return isBound() && holder().is(tag);
+        return isBound() && asHolder().is(tag);
     }
 
     @Override
@@ -98,22 +144,22 @@ public class DeferredHolder<R, T extends R> implements Supplier<T>, Holder<R> {
 
     @Override
     public Stream<TagKey<R>> tags() {
-        return isBound() ? holder().tags() : Stream.empty();
+        return isBound() ? asHolder().tags() : Stream.empty();
     }
 
     @Override
     public boolean areComponentsBound() {
-        return isBound() && holder().areComponentsBound();
+        return isBound() && asHolder().areComponentsBound();
     }
 
     @Override
     public DataComponentMap components() {
-        return holder().components();
+        return asHolder().components();
     }
 
     @Override
     public Either<ResourceKey<R>, R> unwrap() {
-        return Either.left(key);
+        return isBound() ? asHolder().unwrap() : Either.left(key);
     }
 
     @Override
@@ -122,43 +168,30 @@ public class DeferredHolder<R, T extends R> implements Supplier<T>, Holder<R> {
     }
 
     @Override
-    public Holder.Kind kind() {
-        return holder().kind();
+    public Kind kind() {
+        return isBound() ? asHolder().kind() : Kind.REFERENCE;
     }
 
     @Override
     public boolean canSerializeIn(HolderOwner<R> owner) {
-        return holder().canSerializeIn(owner);
+        return isBound() && asHolder().canSerializeIn(owner);
     }
 
-    /** {@return the registry's own holder for this entry} */
-    public Holder<R> holder() {
-        Registry<R> registry = registry();
-        if (registry == null) {
-            throw new IllegalStateException("Registry not found for " + key);
-        }
-        return registry.get(key).orElseThrow(() -> new IllegalStateException("Trying to access unbound holder: " + key));
-    }
-
-    /**
-     * Replaces a {@link DeferredHolder} with the registry's real {@link Holder.Reference}. Vanilla codecs (item stacks, item stack templates,
-     * slot displays) only accept reference holders and otherwise fail with "Unregistered holder", so anything that stores a holder in a
-     * vanilla object must resolve it first. Other holders are returned unchanged.
-     */
-    @SuppressWarnings("unchecked")
-    public static <T> Holder<T> registryHolder(Holder<T> holder) {
-        if (holder instanceof DeferredHolder<?, ?> deferred && deferred.isBound()) {
-            return (Holder<T>) deferred.holder();
-        }
-        return holder;
-    }
-
-    /**
-     * Called by {@link DeferredRegister} once the value has actually been registered.
-     */
     @SuppressWarnings("unchecked")
     void bind(R registered) {
         this.value = (T) registered;
+        Registry<R> registry = registry();
+        if (registry != null) {
+            registry.get(key).ifPresent(ref -> this.reference = ref);
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    void bindReference(Holder.Reference<R> holderReference) {
+        this.reference = holderReference;
+        if (holderReference.isBound()) {
+            this.value = (T) holderReference.value();
+        }
     }
 
     @SuppressWarnings("unchecked")
@@ -166,23 +199,9 @@ public class DeferredHolder<R, T extends R> implements Supplier<T>, Holder<R> {
         return (Registry<R>) BuiltInRegistries.REGISTRY.getValue(key.registry());
     }
 
-    @SuppressWarnings("unchecked")
-    private T resolve() {
-        Registry<R> registry = registry();
-        if (registry == null) {
-            throw new IllegalStateException("Registry not found for " + key);
-        }
-        R registered = registry.getValue(key);
-        if (registered == null) {
-            throw new NullPointerException("Trying to access unbound value: " + key);
-        }
-        value = (T) registered;
-        return value;
-    }
-
     @Override
     public boolean equals(Object obj) {
-        return obj instanceof DeferredHolder<?, ?> other && key.equals(other.key);
+        return this == obj || (obj instanceof DeferredHolder<?, ?> other && key.equals(other.key));
     }
 
     @Override

@@ -1,14 +1,13 @@
 package io.github.joelyeen.mekanismfabric.compat;
 
+import io.github.joelyeen.mekanismfabric.compat.transfer.energy.EnergyHandler;
+import io.github.joelyeen.mekanismfabric.compat.transfer.item.ItemResource;
 import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.entity.LivingEntity;
-import io.github.joelyeen.mekanismfabric.compat.transfer.ResourceHandler;
-import io.github.joelyeen.mekanismfabric.compat.transfer.energy.EnergyHandler;
-import io.github.joelyeen.mekanismfabric.compat.transfer.item.ItemResource;
 
-/** Rate limited [mekanism-diag] logging for the chargepad (called from a patch in TileEntityChargepad). */
+/** Rate-limited diagnostic hooks for the chargepad's entity item/energy charging path. */
 public final class ChargepadDiag {
 
     private ChargepadDiag() {
@@ -22,7 +21,7 @@ public final class ChargepadDiag {
         for (LivingEntity entity : entities) {
             names.append(BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType())).append(' ');
         }
-        Diag.log("chargepad-entities", "chargepad at {} found {} charge target(s): {} energyPerTick={}", pos, entities.size(), names, energyPerTick);
+        Diag.log("chargepad-entities", "chargepad at {} found {} charge target(s): {} energyPerTick={}", pos, entities.size(), names.toString(), energyPerTick);
     }
 
     public static void noItemHandler(LivingEntity entity) {
@@ -41,7 +40,7 @@ public final class ChargepadDiag {
             Diag.log("chargepad-stack-null:" + item, "chargepad: slot {} {} has no energy handler", slot, item);
         } else {
             Diag.log("chargepad-stack:" + item + (inserted > 0), "chargepad: slot {} {} energy handler {} amount {}/{} inserted {}", slot, item,
-                  handler.getClass().getSimpleName(), handler.getAmountAsLong(), handler.getCapacityAsLong(), inserted);
+                    handler.getClass().getSimpleName(), handler.getAmountAsLong(), handler.getCapacityAsLong(), inserted);
         }
     }
 
@@ -49,6 +48,7 @@ public final class ChargepadDiag {
         if (!Diag.isEnabled()) {
             return;
         }
-        Diag.log("chargepad-robit:" + (handler != null) + (inserted > 0), "chargepad: {} energy handler {} inserted {}", entity, handler == null ? "null" : handler.getClass().getSimpleName(), inserted);
+        Diag.log("chargepad-robit:" + (handler != null) + (inserted > 0), "chargepad: {} energy handler {} inserted {}", entity,
+                handler == null ? "null" : handler.getClass().getSimpleName(), inserted);
     }
 }

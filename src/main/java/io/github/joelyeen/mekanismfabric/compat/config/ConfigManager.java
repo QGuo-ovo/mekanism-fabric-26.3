@@ -32,6 +32,9 @@ public final class ConfigManager {
     /** Bumped whenever any config value may have changed; the cached synced snapshot is only valid for the revision it was built at. */
     private static final AtomicLong SYNCED_REVISION = new AtomicLong();
     private static volatile @Nullable SyncedSnapshot syncedSnapshot;
+    private static boolean initialized;
+    /** Only true on a client that has applied remote-synced config values from a non-integrated server. */
+    private static volatile boolean remoteSyncedApplied;
 
     private static final class SyncedSnapshot {
 
@@ -49,7 +52,11 @@ public final class ConfigManager {
     }
 
     /** Hooks per world configs to the server lifecycle. Call once from the common entrypoint. */
-    public static void init() {
+    public static synchronized void init() {
+        if (initialized) {
+            return;
+        }
+        initialized = true;
         ServerLifecycleEvents.SERVER_STARTING.register(server -> {
             serverConfigDir = server.getWorldPath(LevelResource.ROOT).resolve("serverconfig");
             for (ModConfig config : CONFIGS) {
@@ -209,8 +216,14 @@ public final class ConfigManager {
     }
 
     /** Client side: applies the synced values sent by the server to the in-memory configs without writing them to disk. */
-    static void applySynced(String json) {
-        Map<String, String> snapshot = GSON.fromJson(json, SYNCED_MAP_TYPE);
+    static synchronized void applySynced(String json) {
+        Map<String, String> snapshot;
+        try {
+            snapshot = GSON.fromJson(json, SYNCED_MAP_TYPE);
+        } catch (RuntimeException e) {
+            LOGGER.error("Failed to decode synced config JSON", e);
+            return;
+        }
         if (snapshot == null) {
             return;
         }
@@ -222,20 +235,32 @@ public final class ConfigManager {
             if (toml == null) {
                 continue;
             }
-            Map<List<String>, Object> raw = Toml.read(java.util.Arrays.asList(toml.split("\n", -1)));
-            ModConfigSpec spec = config.getSpec();
-            for (ModConfigSpec.ConfigValue<?> entry : spec.entries) {
-                entry.accept(raw.get(entry.path));
+            try {
+                Map<List<String>, Object> raw = Toml.read(java.util.Arrays.asList(toml.split("\n", -1)));
+                ModConfigSpec spec = config.getSpec();
+                for (ModConfigSpec.ConfigValue<?> entry : spec.entries) {
+                    entry.accept(raw.get(entry.path));
+                }
+                boolean wasLoaded = spec.isLoaded();
+                spec.setLoaded(true);
+                CompatBootstrap.MOD_BUS.post(wasLoaded ? new ModConfigEvent.Reloading(config) : new ModConfigEvent.Loading(config));
+            } catch (RuntimeException e) {
+                LOGGER.error("Failed to apply synced config {}", config.getFileName(), e);
             }
-            boolean wasLoaded = spec.isLoaded();
-            spec.setLoaded(true);
-            CompatBootstrap.MOD_BUS.post(wasLoaded ? new ModConfigEvent.Reloading(config) : new ModConfigEvent.Loading(config));
         }
+        remoteSyncedApplied = true;
         invalidateSyncedSnapshot();
     }
 
-    /** Client side: restores the defaults of the {@code SYNCED} configs after leaving a server. */
-    public static void resetSynced() {
+    /**
+     * Client side: restores the defaults of remotely-synced {@code SYNCED} configs after leaving a server.
+     * A no-op on integrated servers where the client shares the server's live config specs.
+     */
+    public static synchronized void resetSynced() {
+        if (!remoteSyncedApplied) {
+            return;
+        }
+        remoteSyncedApplied = false;
         for (ModConfig config : CONFIGS) {
             if (config.getType() != ModConfig.Type.SYNCED) {
                 continue;
@@ -244,10 +269,10 @@ public final class ConfigManager {
             if (!spec.isLoaded()) {
                 continue;
             }
-            spec.setLoaded(false);
             for (ModConfigSpec.ConfigValue<?> entry : spec.entries) {
                 entry.reset();
             }
+            spec.setLoaded(false);
             CompatBootstrap.MOD_BUS.post(new ModConfigEvent.Unloading(config));
         }
         invalidateSyncedSnapshot();

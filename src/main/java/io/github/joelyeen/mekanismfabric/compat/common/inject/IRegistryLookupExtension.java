@@ -5,7 +5,7 @@ import io.github.joelyeen.mekanismfabric.compat.datamaps.DataMapType;
 import java.util.Map;
 import net.minecraft.resources.ResourceKey;
 
-/** Data map access on registry lookups, as NeoForge provides. */
+/** Extension methods on {@code HolderLookup.RegistryLookup} for data map access. */
 public interface IRegistryLookupExtension<T> {
 
     default <A> Map<ResourceKey<T>, A> getDataMap(DataMapType<T, A> type) {

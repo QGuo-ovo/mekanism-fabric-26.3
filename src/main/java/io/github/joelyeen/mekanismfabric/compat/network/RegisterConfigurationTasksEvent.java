@@ -19,6 +19,12 @@ public class RegisterConfigurationTasksEvent extends Event implements IModBusEve
     }
 
     public void register(ICustomConfigurationTask task) {
+        if (task == null) {
+            throw new IllegalArgumentException("Configuration task cannot be null");
+        }
+        if (!listener.isAcceptingMessages()) {
+            throw new IllegalStateException("Configuration phase already finished on this listener");
+        }
         listener.addTask(task);
     }
 }

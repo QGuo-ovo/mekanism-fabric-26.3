@@ -8,6 +8,7 @@ import net.minecraft.core.Registry;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.tags.TagKey;
 
+/** Removes a portion (or all) of a data map value. Returning {@link Optional#empty()} removes the whole value. */
 public interface DataMapValueRemover<R, T> {
 
     Optional<T> remove(T value, Registry<R> registry, Either<TagKey<R>, ResourceKey<R>> source, R object);

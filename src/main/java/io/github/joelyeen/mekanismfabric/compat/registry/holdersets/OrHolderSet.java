@@ -1,10 +1,11 @@
 package io.github.joelyeen.mekanismfabric.compat.registry.holdersets;
 
 import com.mojang.datafixers.util.Either;
-import java.util.ArrayList;
 import java.util.Iterator;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Stream;
 import net.minecraft.core.Holder;
@@ -13,17 +14,14 @@ import net.minecraft.core.HolderSet;
 import net.minecraft.tags.TagKey;
 import net.minecraft.util.RandomSource;
 
-/** The union of several holder sets. */
+/**
+ * Union of several holder sets, deduplicated while preserving component order. Flattened results are cached per tag generation
+ * and invalidated globally via {@link #invalidateAll()} (tag reload, client sync or server stop) and when component sizes change.
+ */
 public class OrHolderSet<T> implements HolderSet<T> {
 
-    /**
-     * Bumped whenever tags may have been rebound (data pack reload, client tag sync, server stop). Cached flattened unions carry
-     * the generation they were computed in, so a tag that was rebound in place (vanilla mutates {@code HolderSet.Named} via
-     * {@code bind}) is never served stale.
-     */
     private static final AtomicLong TAG_GENERATION = new AtomicLong();
 
-    /** Drops every cached flattened union. Called when tags are (re)loaded. */
     public static void invalidateAll() {
         TAG_GENERATION.incrementAndGet();
     }
@@ -43,45 +41,44 @@ public class OrHolderSet<T> implements HolderSet<T> {
     }
 
     private List<Holder<T>> holders() {
-        Cached<T> cached = cache;
         long generation = TAG_GENERATION.get();
-        if (cached != null && cached.generation() == generation && sizesMatch(cached.componentSizes())) {
-            return cached.holders();
+        Cached<T> current = cache;
+        if (current != null && current.generation() == generation && sizesMatch(current.componentSizes())) {
+            return current.holders();
         }
-        List<Holder<T>> holders = components.stream().flatMap(HolderSet::stream).distinct().toList();
+        Set<Holder<T>> unique = new LinkedHashSet<>();
+        for (HolderSet<T> component : components) {
+            component.stream().forEach(unique::add);
+        }
+        List<Holder<T>> flattened = List.copyOf(unique);
         try {
             if (isBound()) {
                 int[] sizes = new int[components.size()];
                 for (int i = 0; i < sizes.length; i++) {
                     sizes[i] = components.get(i).size();
                 }
-                cache = new Cached<>(holders, generation, sizes);
-            } else {
-                //Tags are not bound yet; do not cache an incomplete union
-                cache = null;
+                cache = new Cached<>(flattened, generation, sizes);
             }
         } catch (IllegalStateException e) {
-            //A tag was rebound while we were reading it; just hand out this result uncached
-            cache = null;
+            //A component tag was rebound concurrently; serve this result without caching
         }
-        return holders;
+        return flattened;
     }
 
     private boolean sizesMatch(int[] sizes) {
         if (sizes.length != components.size()) {
             return false;
         }
-        for (int i = 0; i < sizes.length; i++) {
-            try {
+        try {
+            for (int i = 0; i < sizes.length; i++) {
                 if (components.get(i).size() != sizes[i]) {
                     return false;
                 }
-            } catch (IllegalStateException e) {
-                //A tag component is unbound again (its size() throws)
-                return false;
             }
+            return true;
+        } catch (IllegalStateException e) {
+            return false;
         }
-        return true;
     }
 
     @Override
@@ -96,18 +93,23 @@ public class OrHolderSet<T> implements HolderSet<T> {
 
     @Override
     public boolean isBound() {
-        return components.stream().allMatch(HolderSet::isBound);
+        for (HolderSet<T> component : components) {
+            if (!component.isBound()) {
+                return false;
+            }
+        }
+        return true;
     }
 
     @Override
     public Either<TagKey<T>, List<Holder<T>>> unwrap() {
-        return Either.right(new ArrayList<>(holders()));
+        return Either.right(holders());
     }
 
     @Override
     public Optional<Holder<T>> getRandomElement(RandomSource random) {
-        List<Holder<T>> holders = holders();
-        return holders.isEmpty() ? Optional.empty() : Optional.of(holders.get(random.nextInt(holders.size())));
+        List<Holder<T>> all = holders();
+        return all.isEmpty() ? Optional.empty() : Optional.of(all.get(random.nextInt(all.size())));
     }
 
     @Override
@@ -127,7 +129,12 @@ public class OrHolderSet<T> implements HolderSet<T> {
 
     @Override
     public boolean canSerializeIn(HolderOwner<T> owner) {
-        return components.stream().allMatch(component -> component.canSerializeIn(owner));
+        for (HolderSet<T> component : components) {
+            if (!component.canSerializeIn(owner)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     @Override

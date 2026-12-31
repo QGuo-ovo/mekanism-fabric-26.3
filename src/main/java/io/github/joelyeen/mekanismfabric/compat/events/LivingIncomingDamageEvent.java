@@ -5,7 +5,7 @@ import io.github.joelyeen.mekanismfabric.compat.common.damagesource.DamageContai
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.LivingEntity;
 
-/** Fired at the start of {@code LivingEntity.hurtServer}, before armor and other reductions are calculated. */
+/** Fired at the start of {@code LivingEntity.hurtServer}, before armor and other reductions. */
 public class LivingIncomingDamageEvent extends LivingEvent implements ICancellableEvent {
 
     private final DamageContainer container;

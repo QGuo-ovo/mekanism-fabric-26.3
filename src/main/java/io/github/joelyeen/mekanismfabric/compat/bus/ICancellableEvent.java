@@ -1,7 +1,7 @@
 package io.github.joelyeen.mekanismfabric.compat.bus;
 
 /**
- * Marker for events that can be cancelled. Mirrors NeoForge's {@code ICancellableEvent}; the state is stored in {@link Event}.
+ * Implemented by events that listeners are allowed to cancel.
  */
 public interface ICancellableEvent {
 

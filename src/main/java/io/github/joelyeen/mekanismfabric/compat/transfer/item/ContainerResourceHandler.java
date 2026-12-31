@@ -1,6 +1,7 @@
 package io.github.joelyeen.mekanismfabric.compat.transfer.item;
 
 import io.github.joelyeen.mekanismfabric.compat.transfer.ResourceHandler;
+import io.github.joelyeen.mekanismfabric.compat.transfer.TransferPreconditions;
 import io.github.joelyeen.mekanismfabric.compat.transfer.transaction.SnapshotJournal;
 import io.github.joelyeen.mekanismfabric.compat.transfer.transaction.TransactionContext;
 import net.minecraft.core.Direction;
@@ -10,9 +11,8 @@ import net.minecraft.world.item.ItemStack;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * A {@link ResourceHandler} view over a vanilla {@link Container}. If the container is a {@link WorldlyContainer} and a side is given, only the
- * slots of that face are exposed and the face checks are respected. Every instance keeps its own snapshot of the exposed slots, which is correct
- * even when several views of the same container are used in one transaction, as close callbacks run in reverse order.
+ * Transactional {@link ResourceHandler} view over a vanilla {@link Container}. When the container is a
+ * {@link WorldlyContainer} and a non-null side is supplied, only that face's slots and face permissions are exposed.
  */
 public class ContainerResourceHandler extends SnapshotJournal<ItemStack[]> implements ResourceHandler<ItemResource> {
 
@@ -27,10 +27,6 @@ public class ContainerResourceHandler extends SnapshotJournal<ItemStack[]> imple
         this(container, side, null);
     }
 
-    /**
-     * Creates a handler over an immutable, caller-owned slot index array. The array is not copied, so containers with
-     * a stable layout can cache and reuse it instead of allocating an identity mapping for every handler view.
-     */
     public ContainerResourceHandler(Container container, int[] slots) {
         this(container, null, slots);
     }
@@ -77,7 +73,8 @@ public class ContainerResourceHandler extends SnapshotJournal<ItemStack[]> imple
 
     @Override
     public long getAmountAsLong(int index) {
-        return stackAt(index).getCount();
+        ItemStack stack = stackAt(index);
+        return stack.isEmpty() ? 0 : stack.getCount();
     }
 
     @Override
@@ -95,17 +92,18 @@ public class ContainerResourceHandler extends SnapshotJournal<ItemStack[]> imple
         if (!container.canPlaceItem(slot, stack)) {
             return false;
         }
-        return worldly == null || worldly.canPlaceItemThroughFace(slot, stack, side);
+        return worldly == null || side == null || worldly.canPlaceItemThroughFace(slot, stack, side);
     }
 
     @Override
     public int insert(int index, ItemResource resource, int amount, TransactionContext transaction) {
-        if (resource.isEmpty() || amount <= 0) {
+        TransferPreconditions.checkNonEmptyNonNegative(resource, amount);
+        if (amount == 0) {
             return 0;
         }
         int slot = slots[index];
         ItemStack current = container.getItem(slot);
-        int limit = (int) getCapacityAsLong(index, resource);
+        int limit = (int) Math.min(Integer.MAX_VALUE, getCapacityAsLong(index, resource));
         int inserted;
         if (current.isEmpty()) {
             inserted = Math.min(amount, limit);
@@ -127,12 +125,16 @@ public class ContainerResourceHandler extends SnapshotJournal<ItemStack[]> imple
 
     @Override
     public int extract(int index, ItemResource resource, int amount, TransactionContext transaction) {
-        int slot = slots[index];
-        ItemStack current = container.getItem(slot);
-        if (current.isEmpty() || amount <= 0 || !resource.matches(current)) {
+        TransferPreconditions.checkNonEmptyNonNegative(resource, amount);
+        if (amount == 0 || resource.isEmpty()) {
             return 0;
         }
-        if (!container.canTakeItem(container, slot, current) || (worldly != null && !worldly.canTakeItemThroughFace(slot, current, side))) {
+        int slot = slots[index];
+        ItemStack current = container.getItem(slot);
+        if (current.isEmpty() || !resource.matches(current)) {
+            return 0;
+        }
+        if (!container.canTakeItem(container, slot, current) || (worldly != null && side != null && !worldly.canTakeItemThroughFace(slot, current, side))) {
             return 0;
         }
         int extracted = Math.min(amount, current.getCount());
@@ -156,8 +158,9 @@ public class ContainerResourceHandler extends SnapshotJournal<ItemStack[]> imple
     @Override
     protected void revertToSnapshot(ItemStack[] snapshot) {
         for (int i = 0; i < slots.length; i++) {
-            container.setItem(slots[i], snapshot[i]);
+            container.setItem(slots[i], snapshot[i].copy());
         }
+        container.setChanged();
     }
 
     @Override

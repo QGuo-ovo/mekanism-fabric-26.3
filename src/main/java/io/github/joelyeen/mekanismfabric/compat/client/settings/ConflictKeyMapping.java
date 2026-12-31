@@ -1,10 +1,11 @@
 package io.github.joelyeen.mekanismfabric.compat.client.settings;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import io.github.joelyeen.mekanismfabric.compat.client.inject.IKeyMappingExtension;
 import net.minecraft.client.KeyMapping;
 
-/** A {@link KeyMapping} with NeoForge's conflict context and modifier. The context is only used for activity checks here. */
-public class ConflictKeyMapping extends KeyMapping implements io.github.joelyeen.mekanismfabric.compat.client.inject.IKeyMappingExtension {
+/** Key mapping carrying an explicit conflict context and key modifier. */
+public class ConflictKeyMapping extends KeyMapping implements IKeyMappingExtension {
 
     private final IKeyConflictContext conflictContext;
     private final KeyModifier modifier;

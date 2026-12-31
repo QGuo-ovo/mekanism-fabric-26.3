@@ -1,14 +1,13 @@
 package io.github.joelyeen.mekanismfabric.compat.client.event;
 
+import com.mojang.blaze3d.vertex.PoseStack;
 import io.github.joelyeen.mekanismfabric.compat.bus.Event;
 import io.github.joelyeen.mekanismfabric.compat.bus.ICancellableEvent;
-import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.state.level.PlayerRenderState;
 import net.minecraft.world.entity.HumanoidArm;
 
-/** Fired before the vanilla first person arm is drawn. Posted from {@code FirstPersonArmRenderMixin}. */
 public class RenderArmEvent extends Event implements ICancellableEvent {
 
     private final PlayerRenderState playerRenderState;
@@ -18,7 +17,8 @@ public class RenderArmEvent extends Event implements ICancellableEvent {
     private final int lightCoords;
     private final HumanoidArm arm;
 
-    public RenderArmEvent(PlayerRenderState playerRenderState, ModelPart armPart, PoseStack poseStack, SubmitNodeCollector submitNodeCollector, int lightCoords, HumanoidArm arm) {
+    public RenderArmEvent(PlayerRenderState playerRenderState, ModelPart armPart, PoseStack poseStack,
+          SubmitNodeCollector submitNodeCollector, int lightCoords, HumanoidArm arm) {
         this.playerRenderState = playerRenderState;
         this.armPart = armPart;
         this.poseStack = poseStack;

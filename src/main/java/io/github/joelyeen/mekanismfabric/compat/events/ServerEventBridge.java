@@ -1,39 +1,61 @@
 package io.github.joelyeen.mekanismfabric.compat.events;
 
-import io.github.joelyeen.mekanismfabric.compat.NeoForge;
+import io.github.joelyeen.mekanismfabric.compat.Diag;
+import mekanism.api.MekanismRegistries;
+import mekanism.api.chemical.ChemicalResource;
+import net.fabricmc.fabric.api.event.lifecycle.v1.CommonLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
+import net.minecraft.core.RegistryAccess;
+import net.minecraft.server.MinecraftServer;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-/** Fabric lifecycle callbacks that become NeoForge style events: {@link OnDatapackSyncEvent}. Called from CompatBootstrap. */
+/**
+ * Server lifecycle callbacks that keep Mekanism registries consistent with server state.
+ * Called once from {@code CompatBootstrap.fireRegistration()}.
+ */
 public final class ServerEventBridge {
 
+    private static final Logger LOGGER = LoggerFactory.getLogger("Mekanism/ServerEventBridge");
     private static boolean done;
 
     private ServerEventBridge() {
     }
 
     public static void init() {
-        if (done) {
-            return;
+        synchronized (ServerEventBridge.class) {
+            if (done) {
+                return;
+            }
+            done = true;
         }
-        done = true;
-        //NeoForge calls the chemical registry's onBake (EmptyChemicalResource#updateEmptyHolder) when the registry is built, nothing does that here, so the empty chemical's
-        // holder was only ever set by the client receiving tags: ChemicalStack.EMPTY.typeHolder() threw on a server before that (and on dedicated servers always)
+        //ServerStoppedEvent clears ChemicalResource.EMPTY's holder, and DeferredRegister#onBake only fires once per session.
+        //Binding on server TAGS_LOADED restores it before SERVER_STARTING data-map loading and recipe/tag work on every world load and /reload.
+        CommonLifecycleEvents.TAGS_LOADED.register((registries, client) -> {
+            if (!client) {
+                updateEmptyChemical(registries);
+            }
+        });
         ServerLifecycleEvents.SERVER_STARTING.register(ServerEventBridge::updateEmptyChemical);
-        ServerLifecycleEvents.END_DATA_PACK_RELOAD.register((server, resourceManager, success) -> updateEmptyChemical(server));
-        //OnDatapackSyncEvent is posted exactly once per trigger by EventBridge (per joining player, and once for all players
-        //on a successful data pack reload). Fabric's SYNC_DATA_PACK_CONTENTS callback and a second END_DATA_PACK_RELOAD hook
-        //used to post a duplicate event, running every listener (Mekanism's recipe type requests, IncompleteRecipeScanner)
-        //twice; those duplicate posts were removed here. EventBridge also invokes RecipeSync.sync for its event.
+        ServerLifecycleEvents.END_DATA_PACK_RELOAD.register((server, resourceManager, success) -> {
+            if (success) {
+                updateEmptyChemical(server);
+            }
+        });
     }
 
-    private static void updateEmptyChemical(net.minecraft.server.MinecraftServer server) {
+    private static void updateEmptyChemical(MinecraftServer server) {
+        updateEmptyChemical(server.registryAccess());
+    }
+
+    private static void updateEmptyChemical(RegistryAccess registries) {
         try {
-            server.registryAccess().lookup(mekanism.api.MekanismRegistries.Keys.CHEMICAL).ifPresentOrElse(registry -> {
-                ((mekanism.api.chemical.ChemicalResource.EmptyChemicalResource) mekanism.api.chemical.ChemicalResource.EMPTY).updateEmptyHolder(registry);
-                io.github.joelyeen.mekanismfabric.compat.Diag.log("empty-chemical", "empty chemical holder set from the server registry ({} chemicals)", registry.size());
-            }, () -> io.github.joelyeen.mekanismfabric.compat.Diag.log("empty-chemical-missing", "server has no chemical registry yet"));
+            registries.lookup(MekanismRegistries.Keys.CHEMICAL).ifPresentOrElse(registry -> {
+                ((ChemicalResource.EmptyChemicalResource) ChemicalResource.EMPTY).updateEmptyHolder(registry);
+                Diag.log("empty-chemical", "empty chemical holder set from the server registry ({} chemicals)", registry.size());
+            }, () -> LOGGER.debug("Chemical registry is not available yet to bind empty chemical holder"));
         } catch (RuntimeException e) {
-            io.github.joelyeen.mekanismfabric.compat.Diag.log("empty-chemical-error", "could not set the empty chemical holder: {}", e.toString());
+            LOGGER.warn("Could not bind empty chemical holder from server registry", e);
         }
     }
 }

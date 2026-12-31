@@ -5,7 +5,7 @@ import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
-/** Marker for the mod's main class. The Fabric entrypoint calls it explicitly, so this carries no behavior. */
+/** Marks a mod's main class with its mod id and optional side restriction. */
 @Retention(RetentionPolicy.RUNTIME)
 @Target(ElementType.TYPE)
 public @interface Mod {

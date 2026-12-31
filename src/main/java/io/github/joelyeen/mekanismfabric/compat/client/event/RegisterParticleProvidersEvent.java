@@ -11,10 +11,9 @@ import net.minecraft.core.particles.ParticleType;
 
 public class RegisterParticleProvidersEvent extends Event implements IModBusEvent {
 
-    @FunctionalInterface
     public interface SpriteParticleRegistration<T extends ParticleOptions> {
 
-        ParticleProvider<T> create(SpriteSet sprites);
+        ParticleProvider<T> create(SpriteSet spriteSet);
     }
 
     public record Entry<T extends ParticleOptions>(ParticleType<T> type, SpriteParticleRegistration<T> registration) {

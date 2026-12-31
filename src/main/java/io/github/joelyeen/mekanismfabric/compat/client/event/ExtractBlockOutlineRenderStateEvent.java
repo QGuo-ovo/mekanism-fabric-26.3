@@ -6,15 +6,15 @@ import io.github.joelyeen.mekanismfabric.compat.client.CustomBlockOutlineRendere
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.client.Camera;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.extract.LevelExtractor;
 import net.minecraft.client.renderer.state.level.LevelRenderState;
 import net.minecraft.core.BlockPos;
-import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.shapes.CollisionContext;
 
-/** Fired while the block outline is extracted. Not posted yet. */
+/** Posted while extracting a targeted block outline; custom renderers can be appended or vanilla cancelled. */
 public class ExtractBlockOutlineRenderStateEvent extends Event implements ICancellableEvent {
 
     private final LevelExtractor levelExtractor;
@@ -29,8 +29,9 @@ public class ExtractBlockOutlineRenderStateEvent extends Event implements ICance
     private final LevelRenderState levelRenderState;
     private final List<CustomBlockOutlineRenderer> customRenderers = new ArrayList<>();
 
-    public ExtractBlockOutlineRenderStateEvent(LevelExtractor levelExtractor, ClientLevel level, BlockPos blockPos, BlockState blockState, BlockHitResult hitResult,
-          CollisionContext collisionContext, boolean translucent, boolean highContrast, Camera camera, LevelRenderState levelRenderState) {
+    public ExtractBlockOutlineRenderStateEvent(LevelExtractor levelExtractor, ClientLevel level, BlockPos blockPos, BlockState blockState,
+          BlockHitResult hitResult, CollisionContext collisionContext, boolean translucent, boolean highContrast, Camera camera,
+          LevelRenderState levelRenderState) {
         this.levelExtractor = levelExtractor;
         this.level = level;
         this.blockPos = blockPos;

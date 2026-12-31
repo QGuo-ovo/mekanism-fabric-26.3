@@ -4,7 +4,7 @@ import java.util.Map;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.context.ContextKey;
 
-/** Context keys NeoForge adds for model baking. Nothing reads these in this port yet. */
+/** Shared context keys for model baking properties. */
 public final class NeoForgeModelProperties {
 
     @SuppressWarnings({"unchecked", "rawtypes"})

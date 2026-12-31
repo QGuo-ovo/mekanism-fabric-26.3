@@ -9,7 +9,7 @@ import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.ItemAttributeModifiers;
 
-/** Fired whenever an item stack's attribute modifiers are read, so listeners can add conditional modifiers. */
+/** Fired when an item stack's attribute modifiers are read so listeners can add or replace conditional modifiers. */
 public class ItemAttributeModifierEvent extends Event {
 
     private final ItemStack stack;
@@ -46,7 +46,7 @@ public class ItemAttributeModifierEvent extends Event {
         modifiers = modifiers.withModifierAdded(attribute, modifier, slot);
     }
 
-    /** Replaces the modifiers of the attribute that have the same id as the new one, then adds the new one. */
+    /** Removes entries for the same attribute id and modifier id, then adds the given modifier. */
     public void replaceModifier(Holder<Attribute> attribute, AttributeModifier modifier, EquipmentSlotGroup slot) {
         ItemAttributeModifiers.Builder builder = ItemAttributeModifiers.builder();
         for (ItemAttributeModifiers.Entry entry : modifiers.modifiers()) {

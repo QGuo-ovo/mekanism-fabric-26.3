@@ -27,7 +27,6 @@ public class Mekanism implements ModInitializer {
 		io.github.joelyeen.mekanismfabric.compat.network.ServerLifecycleHooks.init();
 		io.github.joelyeen.mekanismfabric.compat.config.ConfigManager.init();
 		io.github.joelyeen.mekanismfabric.compat.events.EventBridge.init();
-		io.github.joelyeen.mekanismfabric.compat.network.RecipeSync.init();
 		io.github.joelyeen.mekanismfabric.compat.config.ConfigSync.init();
 		io.github.joelyeen.mekanismfabric.compat.network.ConfigurationTaskBridge.init();
 		io.github.joelyeen.mekanismfabric.compat.network.MenuDataPayload.register();

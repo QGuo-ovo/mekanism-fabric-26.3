@@ -1,8 +1,9 @@
 package io.github.joelyeen.mekanismfabric.compat.util;
 
+import java.util.Objects;
 import java.util.function.Supplier;
 
-/** A supplier whose value is computed on first use and then kept until {@link #invalidate()}. */
+/** Thread-safe memoized supplier with manual invalidation. */
 public final class Lazy<T> implements Supplier<T> {
 
     public static <T> Lazy<T> of(Supplier<T> supplier) {
@@ -14,7 +15,7 @@ public final class Lazy<T> implements Supplier<T> {
     private boolean computed;
 
     private Lazy(Supplier<T> supplier) {
-        this.supplier = supplier;
+        this.supplier = Objects.requireNonNull(supplier, "supplier");
     }
 
     @Override

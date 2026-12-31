@@ -3,7 +3,7 @@ package io.github.joelyeen.mekanismfabric.compat.transfer.access;
 import io.github.joelyeen.mekanismfabric.compat.transfer.item.ItemResource;
 import io.github.joelyeen.mekanismfabric.compat.transfer.transaction.TransactionContext;
 
-/** See {@link ItemAccess#oneByOne()}. */
+/** View of an {@link ItemAccess} that limits visible amount and exchanges to one item at a time. */
 final class OneByOneItemAccess implements ItemAccess {
 
     private final ItemAccess delegate;

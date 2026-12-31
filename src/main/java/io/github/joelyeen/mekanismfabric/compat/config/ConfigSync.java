@@ -32,11 +32,17 @@ public final class ConfigSync {
     /** Maximum decompressed size on the client (zip bomb protection). */
     private static final int MAX_DECOMPRESSED_BYTES = 4 * 1024 * 1024;
 
+    private static boolean initialized;
+
     private ConfigSync() {
     }
 
     /** Registers the payload type and the login hook. Call once from the common entrypoint. */
-    public static void init() {
+    public static synchronized void init() {
+        if (initialized) {
+            return;
+        }
+        initialized = true;
         PayloadTypeRegistry.clientboundPlay().register(ConfigSyncPayload.TYPE, ConfigSyncPayload.CODEC);
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
             ServerPlayer player = handler.getPlayer();

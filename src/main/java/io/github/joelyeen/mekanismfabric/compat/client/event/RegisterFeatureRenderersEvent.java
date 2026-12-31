@@ -5,7 +5,6 @@ import io.github.joelyeen.mekanismfabric.compat.bus.IModBusEvent;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Registers custom feature renderers of the 26.x level renderer. Wired by ClientEffects through Fabric FeatureRendererRegistry. */
 public class RegisterFeatureRenderersEvent extends Event implements IModBusEvent {
 
     public record Entry(Object type, Object renderer) {

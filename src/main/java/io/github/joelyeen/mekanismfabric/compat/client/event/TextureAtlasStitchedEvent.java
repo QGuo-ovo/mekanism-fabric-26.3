@@ -4,7 +4,6 @@ import io.github.joelyeen.mekanismfabric.compat.bus.Event;
 import io.github.joelyeen.mekanismfabric.compat.bus.IModBusEvent;
 import net.minecraft.client.renderer.texture.TextureAtlas;
 
-/** Fired after an atlas has been stitched. Not posted yet. */
 public class TextureAtlasStitchedEvent extends Event implements IModBusEvent {
 
     private final TextureAtlas atlas;

@@ -1,11 +1,13 @@
 package io.github.joelyeen.mekanismfabric.compat.fml;
 
 import io.github.joelyeen.mekanismfabric.compat.bus.Event;
+import io.github.joelyeen.mekanismfabric.compat.bus.IModBusEvent;
+import java.util.Objects;
 
-/** Posted once on the client after registration. */
-public class FMLClientSetupEvent extends Event {
+/** Posted on the client after mod construction and registration. */
+public class FMLClientSetupEvent extends Event implements IModBusEvent {
 
     public void enqueueWork(Runnable work) {
-        work.run();
+        Objects.requireNonNull(work, "work").run();
     }
 }

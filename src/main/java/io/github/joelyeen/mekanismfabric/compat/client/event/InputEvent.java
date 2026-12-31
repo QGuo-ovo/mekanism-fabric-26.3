@@ -5,7 +5,6 @@ import io.github.joelyeen.mekanismfabric.compat.bus.ICancellableEvent;
 
 public abstract class InputEvent extends Event {
 
-    /** Mouse wheel scrolling (posted by MouseScrollMixin). */
     public static class MouseScrollingEvent extends InputEvent implements ICancellableEvent {
 
         private final double scrollDeltaX;

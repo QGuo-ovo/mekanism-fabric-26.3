@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import mekanism.common.integration.lookingat.ILookingAtElement;
 import mekanism.common.integration.lookingat.LookingAtElementType;
 import mekanism.common.integration.lookingat.LookingAtUtils;
@@ -36,20 +37,13 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Carries LookingAt (Jade) energy/fluid/chemical elements over Mekanism's own network channel.
+ * Carries LookingAt (Jade/WTHIT) energy, fluid and chemical tooltip elements over Mekanism's own Fabric payload channels,
+ * so client-only Jade/WTHIT installations still get server block and entity details when Mekanism is on both sides.
  * <p>
- * Mekanism's stock Jade integration relies on Jade's {@code IServerDataProvider}, which only runs when Jade is also
- * installed on the server. Players frequently install Jade on their client only and connect to a server that has Mekanism
- * but not Jade; in that case {@code accessor.getServerData()} never contains {@code mek_data} and the tooltip shows only
- * the block name. With this channel the client can request the exact same element list from the server as long as
- * Mekanism itself is present on both sides. Entities (the Robit) use a separate request/response pair on the same channel.
- * <p>
- * Responses are size limited on the server ({@link #MAX_ELEMENTS} elements, {@link #MAX_RESPONSE_BYTES} encoded bytes, the
- * list is truncated when needed) and the payload types are registered as large payloads so an oversized tooltip can never
- * exceed the vanilla frame limit. Requests and responses carry the dimension so the client cache cannot mix up identical
- * positions in different dimensions.
- * <p>
- * This class intentionally references no Jade classes so it loads safely on dedicated servers without Jade.
+ * All server request receivers capture immutable values from the decoded payload and immediately hand off to
+ * {@code context.server().execute(...)} for validation (dimension, 64-block range, chunk loaded, per-player rate limit) and
+ * element collection. Responses are bounded to {@link #MAX_ELEMENTS} elements / {@link #MAX_RESPONSE_BYTES} bytes.
+ * References no Jade classes so it is safe to load on a dedicated server.
  */
 public final class LookingAtSync {
 
@@ -58,60 +52,59 @@ public final class LookingAtSync {
     private static final double MAX_RANGE_SQR = 64 * 64;
     /** Minimum interval between requests per player. */
     private static final long MIN_REQUEST_INTERVAL_NANOS = TimeUnit.MILLISECONDS.toNanos(40);
-    /** Maximum amount of elements encoded into one response. */
     private static final int MAX_ELEMENTS = 64;
-    /** Maximum size of the encoded element list in one response. */
     private static final int MAX_RESPONSE_BYTES = 16 * 1024;
-    /** Maximum total payload size accepted by Fabric for the response payloads (includes the position/dimension header). */
     private static final int MAX_PACKET_BYTES = 32 * 1024;
-    /** Upper bound for the per-player throttle map (normally entries are removed on disconnect). */
     private static final int MAX_TRACKED_PLAYERS = 1024;
-    /**
-     * Server thread only (request handling, disconnect and server stop all run on the server thread). Bounded so a missed
-     * disconnect can never make it grow without limit.
-     */
+    /** Accessed only on the server thread. */
     private static final Map<UUID, Long> LAST_SERVER_REQUEST = new LinkedHashMap<>(64, 0.75f, false) {
         @Override
         protected boolean removeEldestEntry(Map.Entry<UUID, Long> eldest) {
             return size() > MAX_TRACKED_PLAYERS;
         }
     };
+    private static final AtomicBoolean INITIALIZED = new AtomicBoolean();
 
     private LookingAtSync() {
     }
 
-    /** Registers payload types and the serverbound request handlers. Call once from the common entrypoint. */
+    /** Registers payload types and the serverbound request handlers. Safe to call more than once. */
     public static void init() {
-        PayloadTypeRegistry.serverboundPlay().register(LookingAtRequestPayload.TYPE, LookingAtRequestPayload.CODEC);
-        PayloadTypeRegistry.serverboundPlay().register(LookingAtEntityRequestPayload.TYPE, LookingAtEntityRequestPayload.CODEC);
-        PayloadTypeRegistry.clientboundPlay().registerLarge(LookingAtResponsePayload.TYPE, LookingAtResponsePayload.CODEC, MAX_PACKET_BYTES);
-        PayloadTypeRegistry.clientboundPlay().registerLarge(LookingAtEntityResponsePayload.TYPE, LookingAtEntityResponsePayload.CODEC, MAX_PACKET_BYTES);
+        if (!INITIALIZED.compareAndSet(false, true)) {
+            return;
+        }
+        PayloadRegistrar.registerType(PayloadTypeRegistry.serverboundPlay(), LookingAtRequestPayload.TYPE, LookingAtRequestPayload.CODEC);
+        PayloadRegistrar.registerType(PayloadTypeRegistry.serverboundPlay(), LookingAtEntityRequestPayload.TYPE, LookingAtEntityRequestPayload.CODEC);
+        PayloadRegistrar.registerLargeType(PayloadTypeRegistry.clientboundPlay(), LookingAtResponsePayload.TYPE, LookingAtResponsePayload.CODEC, MAX_PACKET_BYTES);
+        PayloadRegistrar.registerLargeType(PayloadTypeRegistry.clientboundPlay(), LookingAtEntityResponsePayload.TYPE, LookingAtEntityResponsePayload.CODEC, MAX_PACKET_BYTES);
+
         ServerPlayNetworking.registerGlobalReceiver(LookingAtRequestPayload.TYPE, (payload, context) -> {
-            ServerPlayer player = context.player();
-            BlockPos pos = payload.pos();
-            ResourceKey<Level> dimension = payload.dimension();
+            final ServerPlayer player = context.player();
+            final BlockPos pos = payload.pos();
+            final ResourceKey<Level> dimension = payload.dimension();
             if (pos == null || dimension == null) {
                 return;
             }
             context.server().execute(() -> handleServerRequest(player, dimension, pos));
         });
         ServerPlayNetworking.registerGlobalReceiver(LookingAtEntityRequestPayload.TYPE, (payload, context) -> {
-            ServerPlayer player = context.player();
-            ResourceKey<Level> dimension = payload.dimension();
+            final ServerPlayer player = context.player();
+            final ResourceKey<Level> dimension = payload.dimension();
+            final int entityId = payload.entityId();
             if (dimension == null) {
                 return;
             }
-            context.server().execute(() -> handleServerEntityRequest(player, dimension, payload.entityId()));
+            context.server().execute(() -> handleServerEntityRequest(player, dimension, entityId));
         });
-        // Drop the throttle entry of players that leave; the map is otherwise only bounded by MAX_TRACKED_PLAYERS
-        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> LAST_SERVER_REQUEST.remove(handler.getPlayer().getUUID()));
+
+        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
+            UUID id = handler.getPlayer().getUUID();
+            server.execute(() -> LAST_SERVER_REQUEST.remove(id));
+        });
         ServerLifecycleEvents.SERVER_STOPPED.register(server -> LAST_SERVER_REQUEST.clear());
     }
 
-    /**
-     * Whether the server should spend time collecting LookingAt elements for this block. Only Mekanism blocks / block
-     * entities (or blocks carrying a Mekanism tile) can produce elements; everything else is answered with an empty list.
-     */
+    /** Whether the block at the given state/tile is a Mekanism target worth querying for tooltip elements. */
     public static boolean isMekanismTarget(@Nullable BlockState state, @Nullable BlockEntity tile) {
         if (tile instanceof TileEntityUpdateable) {
             return true;
@@ -131,18 +124,14 @@ public final class LookingAtSync {
 
     private static void handleServerRequest(ServerPlayer player, ResourceKey<Level> dimension, BlockPos pos) {
         try {
-            if (!ServerPlayNetworking.canSend(player, LookingAtResponsePayload.TYPE)) {
+            if (player.isRemoved() || !ServerPlayNetworking.canSend(player, LookingAtResponsePayload.TYPE)) {
                 return;
             }
             ServerLevel level = player.level();
             if (!level.dimension().equals(dimension)) {
-                // The player changed dimension after sending the request
                 return;
             }
-            if (player.distanceToSqr(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5) > MAX_RANGE_SQR) {
-                return;
-            }
-            if (!level.hasChunkAt(pos)) {
+            if (player.distanceToSqr(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5) > MAX_RANGE_SQR || !level.hasChunkAt(pos)) {
                 return;
             }
             long now = System.nanoTime();
@@ -154,18 +143,13 @@ public final class LookingAtSync {
             BlockState state = level.getBlockState(pos);
             BlockEntity tile = level.getBlockEntity(pos);
             boolean target = isMekanismTarget(state, tile);
-            // All cheap validations passed: consume the throttle window before collecting/encoding, so a request that fails
-            // to encode still counts against the per-player budget instead of allowing unbounded retries.
             LAST_SERVER_REQUEST.put(playerId, now);
-            List<ILookingAtElement> elements;
+            List<ILookingAtElement> elements = List.of();
             if (target) {
                 SimpleLookingAtHelper helper = new SimpleLookingAtHelper() {
                 };
                 LookingAtUtils.addInfoOrRedirect(helper, level, pos, state, tile, true, true);
                 elements = helper.elements;
-            } else {
-                // Not a Mekanism block: answer with an empty list so the client clears any stale cached tooltip
-                elements = List.of();
             }
             byte[] data = encodeElements(level.registryAccess(), elements);
             ServerPlayNetworking.send(player, new LookingAtResponsePayload(level.dimension(), pos, data));
@@ -176,7 +160,7 @@ public final class LookingAtSync {
 
     private static void handleServerEntityRequest(ServerPlayer player, ResourceKey<Level> dimension, int entityId) {
         try {
-            if (!ServerPlayNetworking.canSend(player, LookingAtEntityResponsePayload.TYPE)) {
+            if (player.isRemoved() || !ServerPlayNetworking.canSend(player, LookingAtEntityResponsePayload.TYPE)) {
                 return;
             }
             ServerLevel level = player.level();
@@ -184,10 +168,7 @@ public final class LookingAtSync {
                 return;
             }
             Entity entity = level.getEntity(entityId);
-            if (entity == null || entity.isRemoved()) {
-                return;
-            }
-            if (player.distanceToSqr(entity) > MAX_RANGE_SQR) {
+            if (entity == null || entity.isRemoved() || player.distanceToSqr(entity) > MAX_RANGE_SQR) {
                 return;
             }
             long now = System.nanoTime();
@@ -211,10 +192,6 @@ public final class LookingAtSync {
         }
     }
 
-    /**
-     * Encodes the given elements, truncating the list to {@link #MAX_ELEMENTS} and shrinking it until the encoded form
-     * fits into {@link #MAX_RESPONSE_BYTES}. An empty list is a valid response (clears the client cache) and always fits.
-     */
     private static byte[] encodeElements(RegistryAccess registries, List<ILookingAtElement> elements) {
         int size = Math.min(elements.size(), MAX_ELEMENTS);
         while (true) {
@@ -231,7 +208,6 @@ public final class LookingAtSync {
                 buf.release();
             }
             if (size <= 0) {
-                // Unreachable (an empty list is a single byte), but never loop forever
                 return new byte[]{0};
             }
             size = size / 2;

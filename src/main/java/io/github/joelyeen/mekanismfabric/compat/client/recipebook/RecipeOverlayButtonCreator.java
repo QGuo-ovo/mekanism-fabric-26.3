@@ -1,6 +1,6 @@
 package io.github.joelyeen.mekanismfabric.compat.client.recipebook;
 
-/** Creates the overlay buttons of a recipe book. The shape follows how Mekanism calls it: (parent, x, y, id, recipe, context, craftable). */
+/** Factory for recipe viewer overlay buttons. */
 @FunctionalInterface
 public interface RecipeOverlayButtonCreator {
 

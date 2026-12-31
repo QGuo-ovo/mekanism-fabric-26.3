@@ -2,9 +2,10 @@ package io.github.joelyeen.mekanismfabric.compat.common.inject;
 
 import io.github.joelyeen.mekanismfabric.compat.model.data.ModelData;
 import net.minecraft.network.Connection;
+import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.storage.ValueInput;
 
-/** Injected into {@code BlockEntity}. The defaults are placeholders until the load/sync hooks are written. */
+/** Extension hooks injected into {@code BlockEntity} by Loom and applied at runtime by mixin. */
 public interface IBlockEntityExtension {
 
     default void onLoad() {
@@ -14,8 +15,7 @@ public interface IBlockEntityExtension {
     }
 
     default void handleUpdateTag(ValueInput input) {
-        //Matches NeoForge: by default the update tag is just the regular save data
-        if (this instanceof net.minecraft.world.level.block.entity.BlockEntity blockEntity) {
+        if (this instanceof BlockEntity blockEntity) {
             blockEntity.loadWithComponents(input);
         }
     }
@@ -28,7 +28,10 @@ public interface IBlockEntityExtension {
         return ModelData.EMPTY;
     }
 
-    /** Asks the renderer to refresh. Does nothing until the client rendering port exists. */
     default void requestModelDataUpdate() {
+        if (this instanceof BlockEntity blockEntity && blockEntity.getLevel() != null && blockEntity.getLevel().isClientSide()) {
+            var pos = blockEntity.getBlockPos();
+            blockEntity.getLevel().sendBlockUpdated(pos, blockEntity.getBlockState(), blockEntity.getBlockState(), net.minecraft.world.level.block.Block.UPDATE_CLIENTS);
+        }
     }
 }

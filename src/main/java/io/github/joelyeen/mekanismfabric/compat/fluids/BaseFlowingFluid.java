@@ -10,16 +10,17 @@ import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.LevelAccessor;
 import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
-import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.material.FlowingFluid;
 import net.minecraft.world.level.material.Fluid;
 import net.minecraft.world.level.material.FluidState;
 import org.jspecify.annotations.Nullable;
 
-/** A flowing fluid configured through {@link Properties}, like NeoForge's class of the same name. Defaults mirror water. */
+/** A flowing fluid configured through {@link Properties}, defaults mirror water. */
 public abstract class BaseFlowingFluid extends FlowingFluid {
 
     private final Properties properties;
@@ -92,7 +93,7 @@ public abstract class BaseFlowingFluid extends FlowingFluid {
     @Override
     public BlockState createLegacyBlock(FluidState state) {
         if (properties.block == null) {
-            return net.minecraft.world.level.block.Blocks.AIR.defaultBlockState();
+            return Blocks.AIR.defaultBlockState();
         }
         return properties.block.get().defaultBlockState().setValue(LiquidBlock.LEVEL, getLegacyLevel(state));
     }

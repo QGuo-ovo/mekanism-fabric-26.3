@@ -50,6 +50,16 @@ public abstract class StackCopySlot extends Slot {
     }
 
     @Override
+    public void setByPlayer(ItemStack stack) {
+        set(stack);
+    }
+
+    @Override
+    public void setByPlayer(ItemStack newStack, ItemStack oldStack) {
+        set(newStack);
+    }
+
+    @Override
     public void setChanged() {
         if (cachedReturnedStack != null && cachedSnapshot != null && !ItemStack.matches(cachedReturnedStack, cachedSnapshot)) {
             setStackCopy(cachedReturnedStack);

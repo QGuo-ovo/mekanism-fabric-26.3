@@ -1,19 +1,21 @@
 package io.github.joelyeen.mekanismfabric.compat.common.inject;
 
+import io.github.joelyeen.mekanismfabric.compat.capabilities.CapabilityRegistry;
+import io.github.joelyeen.mekanismfabric.compat.capabilities.ItemCapability;
 import io.github.joelyeen.mekanismfabric.compat.common.ItemAbility;
 import java.util.function.Supplier;
 import net.minecraft.core.component.DataComponentType;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.item.ItemInstance;
 import net.minecraft.world.item.ItemStack;
+import org.jspecify.annotations.Nullable;
 
-/** Injected into {@code ItemStack}. */
+/** Extension methods on {@code ItemStack}. */
 public interface IItemStackExtension {
 
     default boolean canPerformAction(ItemAbility action) {
         ItemStack stack = (ItemStack) this;
-        return stack.getItem().canPerformAction((ItemInstance) stack, action);
+        return ((IItemExtension) stack.getItem()).canPerformAction(stack, action);
     }
 
     default <T> T set(Supplier<? extends DataComponentType<T>> type, T value) {
@@ -26,15 +28,15 @@ public interface IItemStackExtension {
 
     default boolean canEquip(EquipmentSlot slot, LivingEntity entity) {
         ItemStack stack = (ItemStack) this;
-        return stack.getItem().canEquip(stack, slot, entity);
+        return ((IItemExtension) stack.getItem()).canEquip(stack, slot, entity);
     }
 
-    default <T, C> @org.jspecify.annotations.Nullable T getCapability(io.github.joelyeen.mekanismfabric.compat.capabilities.ItemCapability<T, C> capability, C context) {
-        return io.github.joelyeen.mekanismfabric.compat.capabilities.CapabilityRegistry.queryItem((ItemStack) this, capability, context);
+    default <T, C> @Nullable T getCapability(ItemCapability<T, C> capability, C context) {
+        return CapabilityRegistry.queryItem((ItemStack) this, capability, context);
     }
 
-    default <T> @org.jspecify.annotations.Nullable T getCapability(io.github.joelyeen.mekanismfabric.compat.capabilities.ItemCapability<T, Void> capability) {
-        return io.github.joelyeen.mekanismfabric.compat.capabilities.CapabilityRegistry.queryItem((ItemStack) this, capability, null);
+    default <T> @Nullable T getCapability(ItemCapability<T, Void> capability) {
+        return CapabilityRegistry.queryItem((ItemStack) this, capability, null);
     }
 
     default boolean isComponentsPatchEmpty() {

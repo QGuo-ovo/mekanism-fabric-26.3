@@ -2,12 +2,13 @@ package io.github.joelyeen.mekanismfabric.compat.common.inject;
 
 import java.util.function.BooleanSupplier;
 
-/** Injected into {@code TooltipFlag}. The client sets {@link #SHIFT_DOWN} at startup; on a server it is always false. */
+/** Extension methods on {@code TooltipFlag}. Client startup may replace {@link #SHIFT_DOWN}[0] with a shift-key query. */
 public interface ITooltipFlagExtension {
 
     BooleanSupplier[] SHIFT_DOWN = {() -> false};
 
     default boolean hasShiftDown() {
-        return SHIFT_DOWN[0].getAsBoolean();
+        BooleanSupplier supplier = SHIFT_DOWN[0];
+        return supplier != null && supplier.getAsBoolean();
     }
 }

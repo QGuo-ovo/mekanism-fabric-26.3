@@ -5,7 +5,7 @@ import io.github.joelyeen.mekanismfabric.compat.transfer.item.ItemResource;
 import io.github.joelyeen.mekanismfabric.compat.transfer.transaction.TransactionContext;
 import java.util.List;
 
-/** An item handler where every index is backed by an {@link ItemAccess}-like slot. Stateless, so instances can be shared. */
+/** A stateless item handler whose indices delegate to a fixed list of slot accesses. */
 class SlotsResourceHandler implements ResourceHandler<ItemResource> {
 
     private final List<SlotItemAccess> slots;
@@ -31,7 +31,8 @@ class SlotsResourceHandler implements ResourceHandler<ItemResource> {
 
     @Override
     public long getCapacityAsLong(int index, ItemResource resource) {
-        return resource.isEmpty() ? 99 : resource.toStack(1).getMaxStackSize();
+        long slotLimit = slots.get(index).slotLimit();
+        return resource.isEmpty() ? slotLimit : Math.min(slotLimit, resource.getMaxStackSize());
     }
 
     @Override

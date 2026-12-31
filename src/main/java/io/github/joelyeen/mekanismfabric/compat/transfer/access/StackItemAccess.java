@@ -4,10 +4,9 @@ import io.github.joelyeen.mekanismfabric.compat.transfer.TransferPreconditions;
 import io.github.joelyeen.mekanismfabric.compat.transfer.item.ItemResource;
 import io.github.joelyeen.mekanismfabric.compat.transfer.transaction.SnapshotJournal;
 import io.github.joelyeen.mekanismfabric.compat.transfer.transaction.TransactionContext;
-import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.item.ItemStack;
 
-/** Changes a standalone stack in place. See {@link ItemAccess#forStack(ItemStack)}. */
+/** Access that mutates a standalone {@link ItemStack} instance in place. */
 final class StackItemAccess extends SnapshotJournal<ItemStack> implements ItemAccess {
 
     private final ItemStack stack;
@@ -18,7 +17,7 @@ final class StackItemAccess extends SnapshotJournal<ItemStack> implements ItemAc
 
     @Override
     public ItemResource getResource() {
-        return ItemResource.of(stack);
+        return stack.isEmpty() ? ItemResource.EMPTY : ItemResource.of(stack);
     }
 
     @Override
@@ -29,17 +28,16 @@ final class StackItemAccess extends SnapshotJournal<ItemStack> implements ItemAc
     @Override
     public int insert(ItemResource resource, int amount, TransactionContext transaction) {
         TransferPreconditions.checkNonEmptyNonNegative(resource, amount);
-        //An empty stack object cannot become a different item, so only existing items can be added to
         if (amount == 0 || stack.isEmpty() || !resource.matches(stack)) {
             return 0;
         }
-        int room = stack.getOrDefault(DataComponents.MAX_STACK_SIZE, 64) - stack.getCount();
+        int room = resource.getMaxStackSize() - stack.getCount();
         int inserted = Math.min(amount, room);
         if (inserted > 0) {
             updateSnapshots(transaction);
             stack.grow(inserted);
         }
-        return Math.max(inserted, 0);
+        return Math.max(0, inserted);
     }
 
     @Override
@@ -59,12 +57,15 @@ final class StackItemAccess extends SnapshotJournal<ItemStack> implements ItemAc
         TransferPreconditions.checkNonNegative(amount);
         if (amount == 0 || stack.isEmpty()) {
             return 0;
-        } else if (newResource.isEmpty()) {
+        }
+        if (newResource.isEmpty()) {
             return extract(getResource(), amount, transaction);
-        } else if (newResource.getItem() != stack.getItem() || amount < stack.getCount()) {
-            //The item of a stack cannot change in place, and neither can part of a stack get different components
+        }
+        if (newResource.getItem() != stack.getItem() || amount < stack.getCount()) {
+            //Cannot change item type in place, or give different components to only part of one stack
             return 0;
-        } else if (newResource.matches(stack)) {
+        }
+        if (newResource.matches(stack)) {
             return stack.getCount();
         }
         updateSnapshots(transaction);
@@ -80,8 +81,6 @@ final class StackItemAccess extends SnapshotJournal<ItemStack> implements ItemAc
     @Override
     protected void revertToSnapshot(ItemStack snapshot) {
         stack.setCount(snapshot.getCount());
-        if (!snapshot.isEmpty()) {
-            StackComponents.assign(stack, snapshot);
-        }
+        StackComponents.assign(stack, snapshot);
     }
 }

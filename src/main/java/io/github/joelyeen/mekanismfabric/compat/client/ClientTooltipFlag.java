@@ -1,14 +1,15 @@
 package io.github.joelyeen.mekanismfabric.compat.client;
 
+import java.util.Objects;
 import net.minecraft.world.item.TooltipFlag;
 
-/** Client-only helpers around tooltip flags. */
+/** Client tooltip flag conversion helpers. */
 public final class ClientTooltipFlag {
 
     private ClientTooltipFlag() {
     }
 
     public static TooltipFlag of(TooltipFlag.Default base) {
-        return base;
+        return Objects.requireNonNull(base, "base");
     }
 }

@@ -3,7 +3,7 @@ package io.github.joelyeen.mekanismfabric.compat.transfer.access;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.item.ItemStack;
 
-/** An access to the stack carried by the cursor in a menu. */
+/** An access to the stack carried on the player's cursor in a menu. */
 final class MenuCursorItemAccess extends SlotItemAccess {
 
     private final AbstractContainerMenu menu;

@@ -4,7 +4,7 @@ import java.util.function.Supplier;
 import net.minecraft.core.component.DataComponentGetter;
 import net.minecraft.core.component.DataComponentType;
 
-/** Injected into {@code DataComponentGetter} so deferred holders of component types can be used directly. */
+/** Extension methods on {@code DataComponentGetter} accepting deferred component type suppliers. */
 public interface IDataComponentGetterExtension {
 
     default <T> T get(Supplier<? extends DataComponentType<? extends T>> type) {

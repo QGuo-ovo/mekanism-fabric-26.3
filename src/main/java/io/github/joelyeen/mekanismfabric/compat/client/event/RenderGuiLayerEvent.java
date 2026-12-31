@@ -4,7 +4,6 @@ import io.github.joelyeen.mekanismfabric.compat.bus.Event;
 import io.github.joelyeen.mekanismfabric.compat.bus.ICancellableEvent;
 import net.minecraft.resources.Identifier;
 
-/** Fired around a HUD layer. Not posted yet. */
 public abstract class RenderGuiLayerEvent extends Event {
 
     private final Identifier name;

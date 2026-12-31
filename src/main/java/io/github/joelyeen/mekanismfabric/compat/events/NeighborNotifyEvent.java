@@ -8,7 +8,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.world.level.LevelAccessor;
 import net.minecraft.world.level.block.state.BlockState;
 
-/** Mirrors NeoForge's {@code BlockEvent.NeighborNotifyEvent}: fired before a block notifies its neighbours of a change. Nothing posts it for vanilla updates, only {@link EventHooks#onNeighborNotify}. */
+/** Fired before block neighbour notification; posted by {@link EventHooks#onNeighborNotify}. */
 public class NeighborNotifyEvent extends Event implements ICancellableEvent {
 
     private final LevelAccessor level;

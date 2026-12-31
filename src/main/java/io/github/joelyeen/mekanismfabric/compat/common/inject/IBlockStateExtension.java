@@ -19,55 +19,59 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.FluidState;
 import org.jspecify.annotations.Nullable;
 
-/** Injected into {@code BlockBehaviour.BlockStateBase}. Forwards to the block's extension methods. */
+/** Extension methods on {@code BlockBehaviour.BlockStateBase} delegating to the owning block's extension methods. */
 public interface IBlockStateExtension {
 
     private BlockState self() {
         return (BlockState) (BlockBehaviour.BlockStateBase) this;
     }
 
+    private IBlockExtension blockExtension() {
+        return (IBlockExtension) self().getBlock();
+    }
+
     default BlockRelocability getRelocability(LevelReader level, BlockPos pos) {
-        return self().getBlock().getRelocability(level, pos, self());
+        return blockExtension().getRelocability(level, pos, self());
     }
 
     default int getLightEmission(BlockGetter level, BlockPos pos) {
-        return self().getBlock().getLightEmission(self(), level, pos);
+        return blockExtension().getLightEmission(self(), level, pos);
     }
 
     default float getExplosionResistance(BlockGetter level, BlockPos pos, Explosion explosion) {
-        return self().getBlock().getExplosionResistance(self(), level, pos, explosion);
+        return blockExtension().getExplosionResistance(self(), level, pos, explosion);
     }
 
     default boolean onDestroyedByPlayer(Level level, BlockPos pos, Player player, ItemStack tool, boolean willHarvest, FluidState fluid) {
-        return self().getBlock().onDestroyedByPlayer(self(), level, pos, player, tool, willHarvest, fluid);
+        return blockExtension().onDestroyedByPlayer(self(), level, pos, player, tool, willHarvest, fluid);
     }
 
     default boolean isFlammable(BlockGetter level, BlockPos pos, Direction face) {
-        return self().getBlock().isFlammable(self(), level, pos, face);
+        return blockExtension().isFlammable(self(), level, pos, face);
     }
 
     default void onCaughtFire(Level level, BlockPos pos, @Nullable Direction face, @Nullable LivingEntity igniter, ItemStack stack) {
-        self().getBlock().onCaughtFire(self(), level, pos, face, igniter, stack);
+        blockExtension().onCaughtFire(self(), level, pos, face, igniter, stack);
     }
 
     default void onNeighborChange(LevelReader level, BlockPos pos, BlockPos neighbor) {
-        self().getBlock().onNeighborChange(self(), level, pos, neighbor);
+        blockExtension().onNeighborChange(self(), level, pos, neighbor);
     }
 
     default boolean getWeakChanges(LevelReader level, BlockPos pos) {
-        return self().getBlock().getWeakChanges(self(), level, pos);
+        return blockExtension().getWeakChanges(self(), level, pos);
     }
 
     @Nullable
     default BlockState getToolModifiedState(UseOnContext context, ItemAbility ability, boolean simulate) {
-        return self().getBlock().getToolModifiedState(self(), context, ability, simulate);
+        return blockExtension().getToolModifiedState(self(), context, ability, simulate);
     }
 
     default ItemStack getCloneItemStack(BlockPos pos, LevelReader level, boolean includeData, Player player) {
-        return self().getBlock().getCloneItemStack(level, pos, self(), includeData, player);
+        return blockExtension().getCloneItemStack(level, pos, self(), includeData, player);
     }
 
     default SoundType getSoundType(LevelReader level, BlockPos pos, @Nullable Entity entity) {
-        return self().getBlock().getSoundType(self(), level, pos, entity);
+        return blockExtension().getSoundType(self(), level, pos, entity);
     }
 }

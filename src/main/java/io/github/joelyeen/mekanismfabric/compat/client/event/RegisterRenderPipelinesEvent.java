@@ -1,8 +1,8 @@
 package io.github.joelyeen.mekanismfabric.compat.client.event;
 
+import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 import io.github.joelyeen.mekanismfabric.compat.bus.Event;
 import io.github.joelyeen.mekanismfabric.compat.bus.IModBusEvent;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.client.renderer.oit.OitPipelineSet;

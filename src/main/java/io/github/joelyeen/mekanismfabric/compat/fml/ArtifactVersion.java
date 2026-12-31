@@ -1,6 +1,6 @@
 package io.github.joelyeen.mekanismfabric.compat.fml;
 
-/** A version split into major, minor and incremental numbers (non-numeric parts are ignored). */
+/** Version split into major, minor and incremental numbers; non-numeric prefixes/suffixes are tolerated. */
 public final class ArtifactVersion {
 
     private final int major;
@@ -9,8 +9,8 @@ public final class ArtifactVersion {
     private final String raw;
 
     public ArtifactVersion(String raw) {
-        this.raw = raw;
-        String[] parts = raw.split("[.+\\-]");
+        this.raw = raw == null ? "" : raw;
+        String[] parts = this.raw.split("[.+-]");
         this.major = number(parts, 0);
         this.minor = number(parts, 1);
         this.incremental = number(parts, 2);
@@ -20,8 +20,16 @@ public final class ArtifactVersion {
         if (index >= parts.length) {
             return 0;
         }
+        String part = parts[index];
+        int end = 0;
+        while (end < part.length() && part.charAt(end) >= '0' && part.charAt(end) <= '9') {
+            end++;
+        }
+        if (end == 0) {
+            return 0;
+        }
         try {
-            return Integer.parseInt(parts[index]);
+            return Integer.parseInt(part.substring(0, end));
         } catch (NumberFormatException e) {
             return 0;
         }

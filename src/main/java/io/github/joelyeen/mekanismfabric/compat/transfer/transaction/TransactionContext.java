@@ -1,33 +1,25 @@
 package io.github.joelyeen.mekanismfabric.compat.transfer.transaction;
 
 /**
- * A (possibly nested) transaction that can be passed to transfer operations. Semantics follow Fabric's Transfer API:
- * modifications are tracked through {@link CloseCallback}s, and are rolled back if the transaction is aborted.
+ * A possibly nested transaction context. Changes made under a context are only permanent if the outermost
+ * transaction commits; closing a context without committing it aborts it and rolls back journaled state.
  */
 public interface TransactionContext {
 
-    /**
-     * Nesting depth of this transaction: 0 for a root transaction, 1 for a transaction nested in a root, and so on.
-     */
+    /** {@return nesting depth: 0 for a root transaction, 1 for its child, and so on} */
     int depth();
 
     /**
-     * The currently open transaction at the given depth in this transaction's chain.
+     * Returns the open context at {@code depth} along this context's ancestor chain.
      *
-     * @param depth a depth in the range {@code 0..depth()}
+     * @param depth a value in {@code 0..depth()}
      */
     TransactionContext getOpenContext(int depth);
 
-    /**
-     * Registers a callback that runs when this transaction closes, with the result of that close. Callbacks run in
-     * the reverse order of their registration.
-     */
+    /** Registers a callback invoked when this context closes. Callbacks run in reverse registration order. */
     void addCloseCallback(CloseCallback callback);
 
-    /**
-     * Registers a callback that runs once the outermost transaction has closed. If this transaction (or one of its
-     * parents) is aborted before then, the callback runs with {@link Result#ABORTED}.
-     */
+    /** Registers a callback invoked when the outermost transaction closes, or sooner with ABORTED if the chain aborts. */
     void addOuterCloseCallback(OuterCloseCallback callback);
 
     enum Result {

@@ -5,7 +5,7 @@ import net.minecraft.core.component.DataComponentPatch;
 import net.minecraft.world.level.material.Fluid;
 import net.minecraft.world.level.material.Fluids;
 
-/** Common view of anything that is a fluid with an amount: a {@link FluidStack} or a {@link FluidStackTemplate}. */
+/** Common view of anything that is a fluid with an amount in millibuckets: a {@link FluidStack} or a {@link FluidStackTemplate}. */
 public interface FluidInstance extends TypedInstance<Fluid> {
 
     int amount();
@@ -18,5 +18,9 @@ public interface FluidInstance extends TypedInstance<Fluid> {
 
     default boolean isEmpty() {
         return amount() <= 0 || getFluid() == Fluids.EMPTY;
+    }
+
+    default FluidType getFluidType() {
+        return FluidTypes.of(getFluid());
     }
 }

@@ -1,17 +1,11 @@
 package io.github.joelyeen.mekanismfabric.compat.client.gui;
 
 import net.minecraft.client.Minecraft;
+import net.minecraft.tags.FluidTags;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.tags.FluidTags;
 
-/**
- * NeoForge/older vanilla tracked how much vertical space the left and right HUD stacks used (leftHeight/rightHeight).
- * 26.3's Hud has no such fields, so this mirrors them: at the start of each frame the values are recomputed from the
- * camera player the way NeoForge's layers accumulate them (hearts rows, then armor on the left; food or mount hearts,
- * then air bubbles on the right), starting from vanilla's baseline of 39 pixels. Layers drawn afterwards (the MekaSuit
- * energy bar) then stack above those rows by adding to the value.
- */
+/** Mirrors NeoForge's HUD stack heights (left/right) for overlays that stack above vanilla status bars. */
 public final class HudHeights {
 
     private static final int BASE = 39;
@@ -27,14 +21,12 @@ public final class HudHeights {
         try {
             Minecraft minecraft = Minecraft.getInstance();
             if (minecraft.gameMode == null || !minecraft.gameMode.canHurtPlayer()) {
-                //Vanilla does not draw the survival status rows at all
                 return;
             }
             Player player = minecraft.getCameraEntity() instanceof Player camera ? camera : minecraft.player;
             if (player == null) {
                 return;
             }
-            //Hearts: same row math as vanilla's extractPlayerHealth
             float maxHealth = Math.max(player.getMaxHealth(), (float) Math.ceil(player.getHealth()));
             int absorption = (int) Math.ceil(player.getAbsorptionAmount());
             int heartRows = (int) Math.ceil((maxHealth + absorption) / 2F / 10F);
@@ -43,7 +35,6 @@ public final class HudHeights {
             if (player.getArmorValue() > 0) {
                 left += 10;
             }
-            //Right side: mount hearts replace the food bar
             LivingEntity vehicle = player.getVehicle() instanceof LivingEntity living && living.showVehicleHealth() ? living : null;
             if (vehicle == null) {
                 right += 10;

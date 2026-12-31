@@ -23,7 +23,6 @@ public abstract class PlayerEvent extends LivingEvent {
         return (Player) super.getEntity();
     }
 
-    /** Fired from {@code Player.getDestroySpeed(BlockState)}. The position is only present when the speed is being calculated for a specific block. */
     public static class BreakSpeed extends PlayerEvent implements ICancellableEvent {
 
         private final BlockState state;
@@ -83,7 +82,6 @@ public abstract class PlayerEvent extends LivingEvent {
             this.endConquered = endConquered;
         }
 
-        /** @return true if the player was sent back from the end, rather than dying. */
         public boolean isEndConquered() {
             return endConquered;
         }
@@ -109,7 +107,6 @@ public abstract class PlayerEvent extends LivingEvent {
         }
     }
 
-    /** Fired when {@code player} starts to be sent updates about {@code target}. */
     public static class StartTracking extends PlayerEvent {
 
         private final Entity target;

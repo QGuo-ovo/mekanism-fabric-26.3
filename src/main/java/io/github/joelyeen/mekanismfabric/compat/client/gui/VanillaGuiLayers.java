@@ -3,7 +3,7 @@ package io.github.joelyeen.mekanismfabric.compat.client.gui;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
 import net.minecraft.resources.Identifier;
 
-/** Ids of vanilla HUD layers, using NeoForge's names. {@link #fabricId} maps them to the matching Fabric HUD element id. */
+/** NeoForge-named vanilla HUD layer ids and their mapping to Fabric HUD element ids. */
 public final class VanillaGuiLayers {
 
     public static final Identifier CAMERA_OVERLAYS = id("camera_overlays");
@@ -21,9 +21,8 @@ public final class VanillaGuiLayers {
         return Identifier.withDefaultNamespace(path);
     }
 
-    /** Fabric's HUD element id for a NeoForge layer id; other ids pass through. */
     public static Identifier fabricId(Identifier layer) {
-        if (!layer.getNamespace().equals("minecraft")) {
+        if (!"minecraft".equals(layer.getNamespace())) {
             return layer;
         }
         return switch (layer.getPath()) {

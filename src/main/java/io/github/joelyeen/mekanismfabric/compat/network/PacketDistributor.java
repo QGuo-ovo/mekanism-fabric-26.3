@@ -10,7 +10,11 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.ChunkPos;
 
-/** Server to client sending helpers. */
+/**
+ * Server to client sending helpers backed directly by Fabric's {@link ServerPlayNetworking} and {@link PlayerLookup}.
+ * Only sends payloads whose channel has been negotiated with the recipient client (avoids disconnecting clients with
+ * "unknown custom packet payload" or sending before channel registration has completed).
+ */
 public final class PacketDistributor {
 
     private PacketDistributor() {
@@ -23,9 +27,16 @@ public final class PacketDistributor {
     }
 
     public static void sendToPlayer(ServerPlayer player, CustomPacketPayload payload, CustomPacketPayload... extra) {
-        ServerPlayNetworking.send(player, payload);
+        if (player == null || player.isRemoved() || player.connection == null) {
+            return;
+        }
+        if (payload != null && ServerPlayNetworking.canSend(player, payload.type())) {
+            ServerPlayNetworking.send(player, payload);
+        }
         for (CustomPacketPayload other : extra) {
-            ServerPlayNetworking.send(player, other);
+            if (other != null && ServerPlayNetworking.canSend(player, other.type())) {
+                ServerPlayNetworking.send(player, other);
+            }
         }
     }
 

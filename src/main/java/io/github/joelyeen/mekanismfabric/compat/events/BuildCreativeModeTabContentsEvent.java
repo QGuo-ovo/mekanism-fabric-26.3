@@ -1,18 +1,20 @@
 package io.github.joelyeen.mekanismfabric.compat.events;
 
 import io.github.joelyeen.mekanismfabric.compat.bus.Event;
+import io.github.joelyeen.mekanismfabric.compat.bus.IModBusEvent;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.ItemStack;
 
-/** Posted on the mod bus for every creative tab after its contents are built (from {@code CreativeModeTabMixin}). */
-public class BuildCreativeModeTabContentsEvent extends Event implements CreativeModeTab.Output {
+/** Mod bus event fired for each creative tab as its display and search lists are built. */
+public class BuildCreativeModeTabContentsEvent extends Event implements CreativeModeTab.Output, IModBusEvent {
 
     private final CreativeModeTab tab;
     private final ResourceKey<CreativeModeTab> tabKey;
     private final CreativeModeTab.ItemDisplayParameters parameters;
 
-    public BuildCreativeModeTabContentsEvent(CreativeModeTab tab, ResourceKey<CreativeModeTab> tabKey, CreativeModeTab.ItemDisplayParameters parameters) {
+    public BuildCreativeModeTabContentsEvent(CreativeModeTab tab, ResourceKey<CreativeModeTab> tabKey,
+          CreativeModeTab.ItemDisplayParameters parameters) {
         this.tab = tab;
         this.tabKey = tabKey;
         this.parameters = parameters;

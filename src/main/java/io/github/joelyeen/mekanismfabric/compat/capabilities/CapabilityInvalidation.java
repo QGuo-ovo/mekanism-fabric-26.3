@@ -6,53 +6,96 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.WeakHashMap;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerBlockEntityEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.entity.BlockEntity;
 
-/**
- * Tracks live {@link BlockCapabilityCache}s so they can be told when the capabilities at a position may have changed.
- * <p>
- * Call {@link #invalidate(Level, BlockPos)} when a block there changes, is removed, or its capabilities change. The
- * injected {@code Level#invalidateCapabilities(BlockPos)} and {@code BlockEntity#invalidateCapabilities()} do this.
- * NOTE: NeoForge also invalidates automatically on block and chunk changes. That wiring is not done yet.
- */
+/** Tracks live {@link BlockCapabilityCache}s and notifies them when capabilities at their position may have changed. */
 public final class CapabilityInvalidation {
 
+    private static final Object LOCK = new Object();
     private static final Map<Level, Map<Long, List<WeakReference<BlockCapabilityCache<?, ?>>>>> CACHES = new WeakHashMap<>();
-    /** Every this many tracked caches, sweep all levels for cleared weak references so dead entries cannot accumulate. */
     private static final int SWEEP_INTERVAL = 64;
     private static int tracksSinceSweep;
+    private static volatile boolean hooksRegistered;
+
+    static {
+        ensureHooks();
+    }
 
     private CapabilityInvalidation() {
     }
 
+    /** Registers native Fabric lifecycle hooks so block entity load/unload and server stop clean or invalidate caches. */
+    public static void ensureHooks() {
+        if (hooksRegistered) {
+            return;
+        }
+        synchronized (CapabilityInvalidation.class) {
+            if (hooksRegistered) {
+                return;
+            }
+            ServerBlockEntityEvents.BLOCK_ENTITY_LOAD.register(CapabilityInvalidation::onBlockEntityChanged);
+            ServerBlockEntityEvents.BLOCK_ENTITY_UNLOAD.register(CapabilityInvalidation::onBlockEntityChanged);
+            ServerLifecycleEvents.SERVER_STOPPED.register(server -> {
+                synchronized (LOCK) {
+                    CACHES.clear();
+                }
+            });
+            hooksRegistered = true;
+        }
+    }
+
+    private static void onBlockEntityChanged(BlockEntity blockEntity, ServerLevel level) {
+        invalidate(level, blockEntity.getBlockPos());
+    }
+
     static synchronized void track(BlockCapabilityCache<?, ?> cache) {
-        Map<Long, List<WeakReference<BlockCapabilityCache<?, ?>>>> byPos = CACHES.computeIfAbsent(cache.level(), key -> new HashMap<>());
-        List<WeakReference<BlockCapabilityCache<?, ?>>> refs = byPos.computeIfAbsent(cache.pos().asLong(), key -> new ArrayList<>(2));
-        refs.removeIf(ref -> ref.get() == null);
-        refs.add(new WeakReference<>(cache));
-        if (++tracksSinceSweep >= SWEEP_INTERVAL) {
-            tracksSinceSweep = 0;
-            for (Map<Long, List<WeakReference<BlockCapabilityCache<?, ?>>>> levelCaches : CACHES.values()) {
-                levelCaches.values().removeIf(list -> {
-                    list.removeIf(ref -> ref.get() == null);
-                    return list.isEmpty();
+        ensureHooks();
+        synchronized (LOCK) {
+            Map<Long, List<WeakReference<BlockCapabilityCache<?, ?>>>> byPos = CACHES.computeIfAbsent(cache.level(), key -> new HashMap<>());
+            List<WeakReference<BlockCapabilityCache<?, ?>>> refs = byPos.computeIfAbsent(cache.pos().asLong(), key -> new ArrayList<>(2));
+            refs.removeIf(ref -> ref.get() == null);
+            refs.add(new WeakReference<>(cache));
+            if (++tracksSinceSweep >= SWEEP_INTERVAL) {
+                tracksSinceSweep = 0;
+                CACHES.entrySet().removeIf(entry -> {
+                    entry.getValue().values().removeIf(list -> {
+                        list.removeIf(ref -> ref.get() == null);
+                        return list.isEmpty();
+                    });
+                    return entry.getValue().isEmpty();
                 });
             }
         }
     }
 
-    /** Diagnostics only: how many live caches are currently tracked at the position. */
     public static synchronized int trackedCount(Level level, BlockPos pos) {
-        Map<Long, List<WeakReference<BlockCapabilityCache<?, ?>>>> byPos = CACHES.get(level);
-        List<WeakReference<BlockCapabilityCache<?, ?>>> refs = byPos == null ? null : byPos.get(pos.asLong());
-        return refs == null ? 0 : refs.size();
+        synchronized (LOCK) {
+            Map<Long, List<WeakReference<BlockCapabilityCache<?, ?>>>> byPos = CACHES.get(level);
+            List<WeakReference<BlockCapabilityCache<?, ?>>> refs = byPos == null ? null : byPos.get(pos.asLong());
+            if (refs == null) {
+                return 0;
+            }
+            int count = 0;
+            for (WeakReference<BlockCapabilityCache<?, ?>> ref : refs) {
+                if (ref.get() != null) {
+                    count++;
+                }
+            }
+            return count;
+        }
     }
 
     public static void invalidate(Level level, BlockPos pos) {
-        //Most positions have no tracked caches, so stay allocation free until there is at least one live cache to notify
+        if (level == null || pos == null) {
+            return;
+        }
         List<BlockCapabilityCache<?, ?>> toNotify = null;
-        synchronized (CapabilityInvalidation.class) {
+        synchronized (LOCK) {
             Map<Long, List<WeakReference<BlockCapabilityCache<?, ?>>>> byPos = CACHES.get(level);
             if (byPos == null) {
                 return;
@@ -76,15 +119,11 @@ public final class CapabilityInvalidation {
                 byPos.remove(pos.asLong());
             }
         }
-        if (toNotify == null) {
-            return;
-        }
-        //Notify outside the lock, listeners may query capabilities or create new caches
-        if (io.github.joelyeen.mekanismfabric.compat.Diag.isEnabled()) {
-            io.github.joelyeen.mekanismfabric.compat.Diag.event("cap-invalidate", "capabilities at {} invalidated, notifying {} cache listener(s) (transmitter acceptor refresh / ejector / multiblock)", pos, toNotify.size());
-        }
-        for (BlockCapabilityCache<?, ?> cache : toNotify) {
-            cache.notifyInvalidated();
+        if (toNotify != null) {
+            //Notify outside the lock: listeners may query capabilities or create further caches
+            for (BlockCapabilityCache<?, ?> cache : toNotify) {
+                cache.notifyInvalidated();
+            }
         }
     }
 }

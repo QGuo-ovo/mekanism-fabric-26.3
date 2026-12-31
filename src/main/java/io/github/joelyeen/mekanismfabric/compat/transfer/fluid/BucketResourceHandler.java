@@ -9,7 +9,7 @@ import io.github.joelyeen.mekanismfabric.compat.transfer.transaction.Transaction
 import net.minecraft.world.item.BucketItem;
 import net.minecraft.world.item.ItemStackTemplate;
 
-/** A one-bucket fluid handler for a filled bucket item: draining it swaps the item for what it leaves behind (the empty bucket). */
+/** Single-slot fluid handler exposing a filled vanilla bucket's contents; draining swaps to its crafting remainder. */
 public class BucketResourceHandler implements ResourceHandler<FluidResource> {
 
     private final ItemAccess access;
@@ -19,9 +19,13 @@ public class BucketResourceHandler implements ResourceHandler<FluidResource> {
     }
 
     private FluidResource content() {
+        if (access.getAmount() < 1) {
+            return FluidResource.EMPTY;
+        }
         ItemResource item = access.getResource();
         if (!item.isEmpty() && item.getItem() instanceof BucketItem bucket) {
-            return FluidResource.of(bucket.getContent());
+            FluidResource resource = FluidResource.of(bucket.getContent());
+            return resource.isEmpty() ? FluidResource.EMPTY : resource;
         }
         return FluidResource.EMPTY;
     }
@@ -33,45 +37,63 @@ public class BucketResourceHandler implements ResourceHandler<FluidResource> {
 
     @Override
     public FluidResource getResource(int index) {
+        checkIndex(index);
         return content();
     }
 
     @Override
     public long getAmountAsLong(int index) {
-        return content().isEmpty() || access.getAmount() < 1 ? 0 : FluidType.BUCKET_VOLUME;
+        checkIndex(index);
+        return content().isEmpty() ? 0 : FluidType.BUCKET_VOLUME;
     }
 
     @Override
     public long getCapacityAsLong(int index, FluidResource resource) {
+        checkIndex(index);
         return FluidType.BUCKET_VOLUME;
     }
 
     @Override
     public boolean isValid(int index, FluidResource resource) {
-        return resource.equals(content());
+        checkIndex(index);
+        return !resource.isEmpty() && resource.equals(content());
     }
 
     @Override
     public int insert(int index, FluidResource resource, int amount, TransactionContext transaction) {
+        //A filled bucket is a single-use container of its fluid; refilling the same item in place is not supported
+        checkIndex(index);
         return 0;
     }
 
     @Override
     public int extract(int index, FluidResource resource, int amount, TransactionContext transaction) {
-        if (amount < FluidType.BUCKET_VOLUME || content().isEmpty() || !resource.equals(content()) || access.getAmount() != 1) {
+        checkIndex(index);
+        FluidResource current = content();
+        if (amount < FluidType.BUCKET_VOLUME || current.isEmpty() || !resource.equals(current) || access.getAmount() != 1) {
             return 0;
         }
-        ItemResource item = access.getResource();
-        ItemStackTemplate remainder = item.toStack(1).getCraftingRemainder();
+        ItemResource bucketItem = access.getResource();
+        ItemStackTemplate remainder = bucketItem.toStack(1).getCraftingRemainder();
+        ItemResource remainderResource = remainder == null ? ItemResource.EMPTY : ItemResource.of(remainder);
         try (Transaction nested = Transaction.open(transaction)) {
-            if (access.extract(item, 1, nested) != 1) {
+            if (access.extract(bucketItem, 1, nested) != 1) {
                 return 0;
             }
-            if (remainder != null && access.insert(ItemResource.of(remainder), 1, nested) != 1) {
-                return 0;
+            if (!remainderResource.isEmpty() && access.insert(remainderResource, 1, nested) != 1) {
+                //Try full exchange as a fallback for accesses that replace the item in one step
+                if (access.exchange(remainderResource, 1, nested) != 1) {
+                    return 0;
+                }
             }
             nested.commit();
+            return FluidType.BUCKET_VOLUME;
         }
-        return FluidType.BUCKET_VOLUME;
+    }
+
+    private static void checkIndex(int index) {
+        if (index != 0) {
+            throw new IndexOutOfBoundsException("BucketResourceHandler has one slot (0), got " + index);
+        }
     }
 }

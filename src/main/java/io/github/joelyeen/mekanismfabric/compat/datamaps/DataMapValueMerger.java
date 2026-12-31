@@ -5,6 +5,7 @@ import net.minecraft.core.Registry;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.tags.TagKey;
 
+/** Merges two data map values sourced from an entry or tag. */
 @FunctionalInterface
 public interface DataMapValueMerger<R, T> {
 

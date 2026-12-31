@@ -5,7 +5,7 @@ import java.util.IdentityHashMap;
 import java.util.Set;
 import net.minecraft.client.model.Model;
 
-/** The models owned by living entity renderers (not armor/equipment models); model part visibility overrides only apply to these. */
+/** Tracks entity renderers' primary models so part-visibility overrides never affect armor models. */
 public final class MainEntityModels {
 
     private static final Set<Model<?>> MODELS = Collections.synchronizedSet(Collections.newSetFromMap(new IdentityHashMap<>()));
@@ -20,6 +20,6 @@ public final class MainEntityModels {
     }
 
     public static boolean isMain(Model<?> model) {
-        return MODELS.contains(model);
+        return model != null && MODELS.contains(model);
     }
 }

@@ -6,7 +6,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Supplier;
 
-/** Registers picture-in-picture renderers for GUI states. Not wired yet. */
 public class RegisterPictureInPictureRenderersEvent extends Event implements IModBusEvent {
 
     public record Entry(Class<?> stateType, Supplier<?> factory) {

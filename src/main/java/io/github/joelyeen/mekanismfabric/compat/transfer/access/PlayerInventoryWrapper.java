@@ -1,8 +1,8 @@
 package io.github.joelyeen.mekanismfabric.compat.transfer.access;
 
 import io.github.joelyeen.mekanismfabric.compat.transfer.ResourceHandler;
+import io.github.joelyeen.mekanismfabric.compat.transfer.TransferPreconditions;
 import io.github.joelyeen.mekanismfabric.compat.transfer.item.ItemResource;
-import io.github.joelyeen.mekanismfabric.compat.transfer.transaction.Transaction;
 import io.github.joelyeen.mekanismfabric.compat.transfer.transaction.TransactionContext;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
@@ -16,35 +16,24 @@ import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 
-/** Item handler views of a player's inventory, plus helpers to hand items to the player. */
+/** Item handler views over a player's inventory, plus helpers to insert or drop items transactionally. */
 public final class PlayerInventoryWrapper {
 
-    /** The number of main inventory slots (hotbar and storage), which come before the armor slots. */
     private static final int MAIN_SLOTS = 36;
+    private static final int ALL_SLOTS = 41;
 
-    /**
-     * Cached slot views per player inventory. The keys are weak, and the cached slots only hold a weak reference to the
-     * inventory, so a player that logs out can still be collected. Slot indices of an {@link Inventory} are fixed (0..40) and the
-     * slots read the live stacks on every call, so the views stay valid for the lifetime of the inventory.
-     */
     private static final Map<Inventory, ResourceHandler<ItemResource>> MAIN_SLOTS_CACHE = Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<Inventory, ResourceHandler<ItemResource>> ALL_SLOTS_CACHE = Collections.synchronizedMap(new WeakHashMap<>());
-    /** One wrapper per inventory (weak keys); the wrapper only keeps a weak reference to the inventory, so this never pins a player in memory. */
     private static final Map<Inventory, PlayerInventoryWrapper> WRAPPER_CACHE = Collections.synchronizedMap(new WeakHashMap<>());
 
     public static PlayerInventoryWrapper of(Player player) {
         return of(player.getInventory());
     }
 
-    public static PlayerInventoryWrapper of(net.minecraft.world.entity.player.Inventory inventory) {
-        PlayerInventoryWrapper cached = WRAPPER_CACHE.get(inventory);
-        if (cached != null) {
-            return cached;
+    public static PlayerInventoryWrapper of(Inventory inventory) {
+        synchronized (WRAPPER_CACHE) {
+            return WRAPPER_CACHE.computeIfAbsent(inventory, PlayerInventoryWrapper::new);
         }
-        PlayerInventoryWrapper created = new PlayerInventoryWrapper(inventory);
-        //Another thread may have raced us, either instance is equivalent (stateless view over the same inventory)
-        PlayerInventoryWrapper previous = WRAPPER_CACHE.putIfAbsent(inventory, created);
-        return previous == null ? created : previous;
     }
 
     private final WeakReference<Inventory> inventory;
@@ -66,26 +55,17 @@ public final class PlayerInventoryWrapper {
     }
 
     private static ResourceHandler<ItemResource> cachedSlots(Map<Inventory, ResourceHandler<ItemResource>> cache, Inventory inventory, int count) {
-        ResourceHandler<ItemResource> handler = cache.get(inventory);
-        if (handler != null) {
-            return handler;
+        synchronized (cache) {
+            return cache.computeIfAbsent(inventory, inv -> createSlots(inv, count));
         }
-        handler = createSlots(inventory, count);
-        ResourceHandler<ItemResource> previous = cache.putIfAbsent(inventory, handler);
-        return previous == null ? handler : previous;
     }
 
-    /** {@return a handler of the hotbar and storage slots, hotbar first} */
     public ResourceHandler<ItemResource> getMainSlots() {
         return cachedSlots(MAIN_SLOTS_CACHE, inventory(), MAIN_SLOTS);
     }
 
-    /**
-     * {@return a handler of every slot a player carries items in: hotbar and storage (0-35), then boots, leggings, chestplate, helmet (36-39) and the offhand (40)}
-     * Armor goes through {@link Inventory#setItem} (the equipment storage directly), so charging worn items does not trigger equip sounds or events.
-     */
     public ResourceHandler<ItemResource> getAllSlots() {
-        return cachedSlots(ALL_SLOTS_CACHE, inventory(), MAIN_SLOTS + 5);
+        return cachedSlots(ALL_SLOTS_CACHE, inventory(), ALL_SLOTS);
     }
 
     private static ResourceHandler<ItemResource> createSlots(Inventory inventory, int count) {
@@ -97,32 +77,26 @@ public final class PlayerInventoryWrapper {
         return new SlotsResourceHandler(slots);
     }
 
-    /** {@return a handler of the main hand (index 0) and offhand (index 1)} */
     public ResourceHandler<ItemResource> getHandSlots() {
         return new SlotsResourceHandler(List.of(handAccess(InteractionHand.MAIN_HAND), handAccess(InteractionHand.OFF_HAND)));
     }
 
-    /** {@return a handler of the slot that holds the item in the given hand} */
     public ResourceHandler<ItemResource> getHandSlot(InteractionHand hand) {
         return new SlotsResourceHandler(List.of(handAccess(hand)));
     }
 
     private SlotItemAccess handAccess(InteractionHand hand) {
-        Inventory inventory = inventory();
-        return new ContainerSlotItemAccess(inventory, hand == InteractionHand.MAIN_HAND ? inventory.getSelectedSlot() : Inventory.SLOT_OFFHAND);
+        Inventory inv = inventory();
+        return new ContainerSlotItemAccess(inv, hand == InteractionHand.MAIN_HAND ? inv.getSelectedSlot() : Inventory.SLOT_OFFHAND);
     }
 
-    /**
-     * Inserts into the main slots, filling matching stacks before using empty slots.
-     *
-     * @return the amount inserted
-     */
     public int insert(ItemResource resource, int amount, TransactionContext transaction) {
         if (resource.isEmpty() || amount <= 0) {
             return 0;
         }
         ResourceHandler<ItemResource> main = getMainSlots();
         int remaining = amount;
+        //First pass fills existing matching stacks, second pass uses empty slots
         for (int pass = 0; pass < 2 && remaining > 0; pass++) {
             for (int i = 0; i < main.size() && remaining > 0; i++) {
                 boolean empty = main.getResource(i).isEmpty();
@@ -134,46 +108,56 @@ public final class PlayerInventoryWrapper {
         return amount - remaining;
     }
 
-    /** Inserts as much as fits into the main slots and drops what is left, like vanilla's {@code placeItemBackInInventory}. */
     public void placeItemBackInInventory(ItemResource resource, int amount, TransactionContext transaction) {
+        TransferPreconditions.checkNonEmptyNonNegative(resource, amount);
+        if (amount == 0) {
+            return;
+        }
         int inserted = insert(resource, amount, transaction);
         if (inserted < amount) {
             drop(resource, amount - inserted, false, false, transaction);
         }
     }
 
-    /**
-     * Drops the items into the world next to the player once the outermost transaction commits.
-     *
-     * @param thrown whether to throw the items in the direction the player is looking, rather than dropping them at their feet
-     * @param setThrower unused; thrower tracking is not supported by this port
-     *
-     * @return the amount that will be dropped
-     */
     public int drop(ItemResource resource, int amount, boolean thrown, boolean setThrower, TransactionContext transaction) {
         Player player = player();
         if (resource.isEmpty() || amount <= 0 || player.level().isClientSide()) {
             return 0;
         }
-        transaction.addOuterCloseCallback(result -> {
-            if (result.wasCommitted()) {
-                int remaining = amount;
-                while (remaining > 0) {
-                    ItemStack stack = resource.toStack(Math.min(remaining, resource.toStack(1).getMaxStackSize()));
-                    remaining -= stack.getCount();
-                    ItemEntity entity = new ItemEntity(player.level(), player.getX(), player.getEyeY() - 0.3, player.getZ(), stack);
-                    entity.setPickUpDelay(40);
-                    if (thrown) {
-                        entity.setDeltaMovement(player.getLookAngle().scale(0.3));
-                    }
-                    player.level().addFreshEntity(entity);
-                }
+        Runnable spawn = () -> {
+            if (player.level().isClientSide()) {
+                return;
             }
-        });
+            int remaining = amount;
+            int maxStack = resource.getMaxStackSize();
+            while (remaining > 0) {
+                int count = Math.min(remaining, Math.max(1, maxStack));
+                ItemStack stack = resource.toStack(count);
+                remaining -= count;
+                ItemEntity entity = new ItemEntity(player.level(), player.getX(), player.getEyeY() - 0.3, player.getZ(), stack);
+                entity.setPickUpDelay(40);
+                if (setThrower) {
+                    entity.setThrower(player);
+                }
+                if (thrown) {
+                    entity.setDeltaMovement(player.getLookAngle().scale(0.3));
+                }
+                player.level().addFreshEntity(entity);
+            }
+        };
+        if (transaction == null) {
+            spawn.run();
+        } else {
+            transaction.addOuterCloseCallback(result -> {
+                if (result.wasCommitted()) {
+                    spawn.run();
+                }
+            });
+        }
         return amount;
     }
 
-    /** A slot view of a cached {@link Inventory} that does not keep the inventory (and its player) strongly reachable. */
+    /** Slot access holding only a weak reference to the inventory so cached views never pin logged-out players. */
     private static final class SharedInventorySlotAccess extends SlotItemAccess {
 
         private final WeakReference<Inventory> inventory;
@@ -205,6 +189,11 @@ public final class PlayerInventoryWrapper {
         @Override
         protected int slotLimit() {
             return inventory().getMaxStackSize();
+        }
+
+        @Override
+        protected void onAccessChanged() {
+            inventory().setChanged();
         }
     }
 }

@@ -6,10 +6,9 @@ import net.minecraft.core.Holder;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.crafting.Ingredient;
 
-/** Injected into {@code Ingredient}. */
+/** Extension methods on {@code Ingredient}. */
 public interface IIngredientExtension {
 
-    /** {@return whether matching only depends on the item type} */
     default boolean isSimple() {
         return !((FabricIngredient) this).requiresTesting();
     }
