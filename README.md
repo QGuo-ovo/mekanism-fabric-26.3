@@ -5,7 +5,7 @@ ai项目 我自己和朋友玩的 不要相信它的质量
 
 Mekanism 核心、Generators 与 Tools 的非官方 Fabric 移植，面向 **Minecraft 26.3 / Java 25**。
 
-> 本项目由 AI 辅助维护，仍处于演进阶段。下载与安装前请阅读[已知限制](CHANGELOG.md#已知限制)。
+> 本项目由 AI 全部维护，仍处于演进阶段。下载与安装前请阅读[已知限制](CHANGELOG.md#已知限制)。
 
 ## 下载
 
