@@ -102,3 +102,12 @@
 - 保留少量兼容占位壳（`RecipeSync` 公开方法无副作用保留签名；`RecipeSyncNotifier` no-op），上游无订阅者的个别 NeoForge 死事件未额外强接；`RecipeDisplayResult` 的 `indexers()` 在 26.3 无公开搜索索引消费者，不影响常规配方与 JEI。
 - Fabric `AttachmentType` 不支持自定义 `copyHandler` 回调，默认死亡复制行为对 Mekanism 辐射数据（预期死亡重置）符合现状。
 - 未重发 GitHub Release，未修改远端 `v1.1.0` tag（`v1.1.0` 正式版仍指向原提交 `87aaf56`）。本次改动在本地仓库形成 checkpoint 提交，未执行 `git push`。
+---
+
+## 追加：`v1.1.1` 正式发布（2027-01-01）
+
+- 应用户要求，三个模块显示名由 `Mekanism (Fabric Port)` / `Mekanism Generators (Fabric Port)` / `Mekanism Tools (Fabric Port)` 改为与官方一致的 `Mekanism` / `Mekanism Generators` / `Mekanism Tools`（模组 id `mekanism` / `mekanismgenerators` / `mekanismtools` 不变）。
+- 版本统一升至 `1.1.1`，发布提交 `102642a67559165337bfc3e7df74e784dc4350b7`（tag `v1.1.1` 指向该提交）。
+- GitHub Actions `release`（run `53079251029`）与 `build`（run `53079245448`）均 `success`。
+- Release：https://github.com/QGuo-ovo/mekanism-fabric-26.3/releases/tag/v1.1.1 （非 draft、非 prerelease、Latest 已指向 v1.1.1）。4 个资产（3 jar + `SHA256SUMS.txt`）`state=uploaded`，下载后逐字节哈希与本地构建及 GitHub `digest` 完全一致，`sha256sum -c` 通过；jar 内 `fabric.mod.json` 版本为 `1.1.1`、显示名为新名称。
+- 用户本地游戏 `mods/` 与工作区 `jar/` 已同步替换为 `1.1.1` 三 jar（旧 `1.1.0` 移入 `.work/backup/mods-jars-backup/1.1.0-local/`）。
