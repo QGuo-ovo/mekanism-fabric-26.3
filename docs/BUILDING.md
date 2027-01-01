@@ -12,11 +12,11 @@
 
 Download the jars for a release from https://github.com/QGuo-ovo/mekanism-fabric-26.3/releases:
 
-- `mekanism-1.1.0.jar` — core (**required** for everything).
-- `mekanismgenerators-1.1.0.jar` — Generators addon (optional, requires core of the same version).
-- `mekanismtools-1.1.0.jar` — Tools addon (optional, requires core of the same version).
+- `mekanism-1.1.1.jar` — core (**required** for everything).
+- `mekanismgenerators-1.1.1.jar` — Generators addon (optional, requires core of the same version).
+- `mekanismtools-1.1.1.jar` — Tools addon (optional, requires core of the same version).
 
-Put `mekanism-1.1.0.jar`, any desired addons, and Fabric API for 26.3 into `.minecraft/mods` (or the dedicated server's `mods/`). Keep all Mekanism modules on the same version.
+Put `mekanism-1.1.1.jar`, any desired addons, and Fabric API for 26.3 into `.minecraft/mods` (or the dedicated server's `mods/`). Keep all Mekanism modules on the same version.
 
 Optional host mods are **not required** to launch: JEI (plus MezzConfig at runtime), EMI (**pf-emi** `3.0.0+26.3+fabric` fork was used for development), Jade, WTHIT (plus BadPackets at runtime), CC: Tweaked, and Trinkets Updated are detected when present. They are **never** bundled inside the mod jars.
 
@@ -31,8 +31,8 @@ The two addons depend on the core jar in their `libs/` folder. **No pre-existing
 ./gradlew build
 
 # 2. Copy the plain core jar (NOT -sources.jar) into both addons
-cp build/libs/mekanism-1.1.0.jar mekanism_generators/libs/mekanism-1.1.0.jar
-cp build/libs/mekanism-1.1.0.jar mekanism_tools/libs/mekanism-1.1.0.jar
+cp build/libs/mekanism-1.1.1.jar mekanism_generators/libs/mekanism-1.1.1.jar
+cp build/libs/mekanism-1.1.1.jar mekanism_tools/libs/mekanism-1.1.1.jar
 
 # 3. Addons
 (cd mekanism_generators && ./gradlew build)
@@ -40,9 +40,9 @@ cp build/libs/mekanism-1.1.0.jar mekanism_tools/libs/mekanism-1.1.0.jar
 ```
 
 Outputs (plain jars; `-sources.jar` is for reference only):
-- `build/libs/mekanism-1.1.0.jar`
-- `mekanism_generators/build/libs/mekanismgenerators-1.1.0.jar`
-- `mekanism_tools/build/libs/mekanismtools-1.1.0.jar`
+- `build/libs/mekanism-1.1.1.jar`
+- `mekanism_generators/build/libs/mekanismgenerators-1.1.1.jar`
+- `mekanism_tools/build/libs/mekanismtools-1.1.1.jar`
 
 ### Windows CMD (from repository root)
 
@@ -50,8 +50,8 @@ Outputs (plain jars; `-sources.jar` is for reference only):
 gradlew.bat build
 if not exist mekanism_generators\libs mkdir mekanism_generators\libs
 if not exist mekanism_tools\libs mkdir mekanism_tools\libs
-copy /Y build\libs\mekanism-1.1.0.jar mekanism_generators\libs\mekanism-1.1.0.jar
-copy /Y build\libs\mekanism-1.1.0.jar mekanism_tools\libs\mekanism-1.1.0.jar
+copy /Y build\libs\mekanism-1.1.1.jar mekanism_generators\libs\mekanism-1.1.1.jar
+copy /Y build\libs\mekanism-1.1.1.jar mekanism_tools\libs\mekanism-1.1.1.jar
 cd mekanism_generators && gradlew.bat build && cd ..
 cd mekanism_tools && gradlew.bat build && cd ..
 ```
@@ -62,8 +62,8 @@ Use `./gradlew.bat` explicitly in PowerShell so it does not pick the extensionle
 
 ```powershell
 .\gradlew.bat build
-Copy-Item build\libs\mekanism-1.1.0.jar mekanism_generators\libs\mekanism-1.1.0.jar
-Copy-Item build\libs\mekanism-1.1.0.jar mekanism_tools\libs\mekanism-1.1.0.jar
+Copy-Item build\libs\mekanism-1.1.1.jar mekanism_generators\libs\mekanism-1.1.1.jar
+Copy-Item build\libs\mekanism-1.1.1.jar mekanism_tools\libs\mekanism-1.1.1.jar
 Push-Location mekanism_generators; .\gradlew.bat build; Pop-Location
 Push-Location mekanism_tools; .\gradlew.bat build; Pop-Location
 ```
@@ -101,7 +101,7 @@ Once `libs/` has these jars, Gradle uses them directly and contacts **no** Modri
 
 ## GitHub Releases
 
-`.github/workflows/release.yml` runs only for pushed `v*` tags. It verifies that the tag exactly matches `gradle.properties` (for example `v1.1.0`), repeats the clean three-module build and artifact validation, then publishes:
+`.github/workflows/release.yml` runs only for pushed `v*` tags. It verifies that the tag exactly matches `gradle.properties` (for example `v1.1.1`), repeats the clean three-module build and artifact validation, then publishes:
 
 - `mekanism-${VERSION}.jar`
 - `mekanismgenerators-${VERSION}.jar`

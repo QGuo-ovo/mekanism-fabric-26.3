@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "mekanismtools",
   "version": "${version}",
-  "name": "Mekanism Tools (Fabric Port)",
+  "name": "Mekanism Tools",
   "description": "An unofficial Fabric port of Mekanism: Tools (tools, weapons, armor and paxels for bronze, lapis lazuli, osmium, refined glowstone, refined obsidian and steel). Requires the Mekanism (Fabric Port) mod.",
   "authors": [
     "joelyeen"
@@ -157,7 +157,7 @@
     "minecraft": "~26.3",
     "java": ">=25",
     "fabric-api": "*",
-    "mekanism": ">=1.1.0"
+    "mekanism": ">=1.1.1"
   },
   "mixins": [
     "mekanismtools.mixins.json"

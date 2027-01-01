@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "mekanism",
   "version": "${version}",
-  "name": "Mekanism (Fabric Port)",
+  "name": "Mekanism",
   "description": "An unofficial Fabric port of Mekanism, the tech mod for machines, energy and chemical processing.",
   "authors": [
     "joelyeen"

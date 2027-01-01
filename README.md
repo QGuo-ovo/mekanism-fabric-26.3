@@ -11,9 +11,9 @@ Mekanism 核心、Generators 与 Tools 的非官方 Fabric 移植，面向 **Min
 
 前往 [GitHub Releases](https://github.com/QGuo-ovo/mekanism-fabric-26.3/releases)：
 
-- `mekanism-1.1.0.jar`：核心，**必装**。
-- `mekanismgenerators-1.1.0.jar`：发电机与反应堆，按需安装。
-- `mekanismtools-1.1.0.jar`：工具、武器与盔甲，按需安装。
+- `mekanism-1.1.1.jar`：核心，**必装**。
+- `mekanismgenerators-1.1.1.jar`：发电机与反应堆，按需安装。
+- `mekanismtools-1.1.1.jar`：工具、武器与盔甲，按需安装。
 - `SHA256SUMS.txt`：制品 SHA-256 校验清单。
 
 同时安装 **Fabric API 0.167.0+26.3**。所有 Mekanism 模块必须使用同一版本，客户端与服务端安装相同的模块组合。
@@ -28,8 +28,8 @@ JEI、EMI、Jade、WTHIT、CC: Tweaked 与 Trinkets Updated 均为可选集成�
 
 ```bash
 ./gradlew build
-cp build/libs/mekanism-1.1.0.jar mekanism_generators/libs/
-cp build/libs/mekanism-1.1.0.jar mekanism_tools/libs/
+cp build/libs/mekanism-1.1.1.jar mekanism_generators/libs/
+cp build/libs/mekanism-1.1.1.jar mekanism_tools/libs/
 (cd mekanism_generators && ./gradlew build)
 (cd mekanism_tools && ./gradlew build)
 ```

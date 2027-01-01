@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "mekanismgenerators",
   "version": "${version}",
-  "name": "Mekanism Generators (Fabric Port)",
+  "name": "Mekanism Generators",
   "description": "An unofficial Fabric port of Mekanism: Generators (wind, solar, heat, bio and gas burning generators, turbine, fission and fusion reactors). Requires the Mekanism (Fabric Port) mod.",
   "authors": [
     "joelyeen"
@@ -166,6 +166,6 @@
     "minecraft": "~26.3",
     "java": ">=25",
     "fabric-api": "*",
-    "mekanism": ">=1.1.0"
+    "mekanism": ">=1.1.1"
   }
 }

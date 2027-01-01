@@ -1,8 +1,8 @@
 # Changelog
 
-## 未发布（v1.1.0 本地兼容层重写构建）— 2026-12-31
+## v1.1.1 — 2027-01-01
 
-> 版本号仍为 `1.1.0`（本地构建），未重发 GitHub `v1.1.0` tag 或 Release。
+> 在 `v1.1.0` 基础上发布包含完整兼容层重写、JEI 配方同步修复、音效线程安全修复与模组显示名兼容调整的正式版本（原 `v1.1.0` 远端 tag 与 Release 保持不变）。
 
 ### 兼容层重写
 
@@ -10,6 +10,7 @@
 
 ### 修复
 
+- 将模组显示名由 `Mekanism (Fabric Port)` / `Mekanism Generators (Fabric Port)` / `Mekanism Tools (Fabric Port)` 调整为与官方一致的 `Mekanism` / `Mekanism Generators` / `Mekanism Tools`（模组 id 与依赖约束不变，提升外部模组与提示显示兼容性）。
 - 改用 Fabric 原生配方同步（`RecipeSynchronization`）替代旧自定义 gzip JSON `RecipeSync` 包：服务端同步所有具备网络 `StreamCodec` 的配方序列化器（避免专用服未装 JEI 时仅同步 Mekanism 配方导致原版配方在客户端 JEI 中丢失），兼容登录、`/reload` 与重连。
 - 新增 `ClientRecipeSyncBridge`：监听 `ClientRecipeSynchronizedEvent` 在客户端主线程构建 `RecipeMap` 并派发 `RecipesReceivedEvent` 填充 `MekanismClient.clientRecipes()`；JEI 直接读取同一 Fabric 同步流。删除旧 `ClientRecipesReceivedMixin` 与未注册载荷导致的客户端启动崩溃隐患。
 - 修复喷气背包/鞘翅等玩家音效触发 `SubtitleOverlay` `ConcurrentModificationException` 崩溃：`SoundHandler`、`PlayerSound` 全面收敛到客户端主线程，`SoundManagerMainThreadMixin` 拦截非主线程 `play`/`playDelayed`/`queueTickingSound`/`stop`，`SoundEngineSubtitleGuardMixin` 兜底禁止非主线程刷新字幕。
